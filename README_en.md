@@ -3,7 +3,7 @@
 English | [简体中文](README.md)
 
 <p align="center">
-  <img src="docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A dual-port 100G FPGA NIC" width="420">
+  <img src="docs/logo/YuanSec.png" alt="YuanSec" width="880">
 </p>
 
 <p align="center">
@@ -66,12 +66,15 @@ The findings:
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="240">
+  <img src="docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="200"><br>
+  <sub>full-height bracket</sub><br><br>
+  <img src="docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="200"><br>
+  <sub>half-height bracket</sub>
 </td>
 </tr>
 </table>
 
-The card is half-height, half-length; the bracket is chosen to suit the chassis slot. The image above shows the half-height bracket, the one at the top of this page the same card with a full-height bracket — the card and ports are identical in both.
+The card is half-height, half-length; the bracket is chosen to suit the chassis slot. The table above shows the same card in both forms — full-height and half-height differ only in the bracket, the card and its ports are identical.
 
 ## Technical roadmap
 

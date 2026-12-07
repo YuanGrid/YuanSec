@@ -3,7 +3,7 @@
 简体中文 | [English](README_en.md)
 
 <p align="center">
-  <img src="docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A 双口 100G FPGA 网卡" width="420">
+  <img src="docs/logo/YuanSec.png" alt="YuanSec" width="880">
 </p>
 
 <p align="center">
@@ -66,12 +66,15 @@ HTTPS 吞吐（长连接，1 / 4 / 8 核）：AES-128-GCM 16.6 / 62.0 / 124.5 Gb
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A（半高挡片）" width="240">
+  <img src="docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A（全高挡片）" width="200"><br>
+  <sub>全高挡片</sub><br><br>
+  <img src="docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A（半高挡片）" width="200"><br>
+  <sub>半高挡片</sub>
 </td>
 </tr>
 </table>
 
-板卡本体为半高半长，挡片按机箱槽位选配：上图为半高挡片形态，页首为同一块卡的全高挡片形态，两种形态的板卡本体与端口相同。
+板卡本体为半高半长，挡片按机箱槽位选配：上表同一块卡的两种形态，全高与半高只换挡片，板卡本体与端口相同。
 
 ## 技术路线
 
