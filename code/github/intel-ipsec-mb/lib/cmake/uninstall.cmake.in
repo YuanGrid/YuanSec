@@ -1,0 +1,28 @@
+# cmake-format: off
+# Copyright (c) 2023-2026, Intel Corporation
+# Copyright 2000-2023 Kitware, Inc. and Contributors
+#
+# SPDX-License-Identifier: BSD-3-Clause
+# cmake-format: on
+
+if(NOT EXISTS "@CMAKE_BINARY_DIR@/install_manifest.txt")
+  message(FATAL_ERROR "No install manifest found!")
+endif()
+
+file(READ "@CMAKE_BINARY_DIR@/install_manifest.txt" installed_files)
+string(REPLACE "\n" ";" installed_files "${installed_files}")
+foreach(install_file ${installed_files})
+  message(STATUS "Removing ${install_file}")
+  if(IS_SYMLINK "${install_file}" OR EXISTS "${install_file}")
+    exec_program(
+      "@CMAKE_COMMAND@" ARGS
+      "-E remove \"${install_file}\""
+      RETURN_VALUE retval
+      OUTPUT_VARIABLE out)
+    if(NOT "${retval}" STREQUAL 0)
+      message(FATAL_ERROR "Error removing ${install_file}")
+    endif()
+  else()
+    message(STATUS "${install_file} does not exist.")
+  endif()
+endforeach()

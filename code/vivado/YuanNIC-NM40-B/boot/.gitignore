@@ -1,0 +1,21 @@
+#------------------------------------------------------------------------------
+# .gitignore for Xilinx Vivado
+#  update on 2025.4.22
+#------------------------------------------------------------------------------
+*.cache/
+*.hw/
+*.gen/
+*.ip_user_files/
+*.runs/
+*.sim/
+.Xil/
+
+.ioplanning/
+*.jou
+*.log
+*.str
+*.tmp
+*.bin
+*.mcs
+*.prm
+usage_statistics_webtalk.*

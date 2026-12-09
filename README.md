@@ -21,7 +21,14 @@
   <img src="https://img.shields.io/badge/LICENSE-APACHE--2.0-612B9B?style=flat-square&labelColor=B48B2E" alt="LICENSE APACHE-2.0">
 </p>
 
-YuanSec 是[垣易科技](http://www.yuangrid.com)（[YuanGrid](http://www.yuangrid.com)）面向后量子密码（PQC）硬件卸载的开源工程，产品为 **YuanNIC-NM100-A**（型号 `YN2X100GVU3PA`）双口 100G FPGA 智能网卡。基于 AMD Virtex UltraScale+ VU3P 与 OpenNIC shell，卡上把密码运算做成 lookaside 引擎，主机侧经标准 OpenSSL provider 调用。
+YuanSec 是[垣易科技](http://www.yuangrid.com)（[YuanGrid](http://www.yuangrid.com)）面向后量子密码（PQC）硬件卸载的开源工程。本仓库是 YuanSec 的源码仓库，包含 FPGA 工程、Linux 内核驱动、管理工具、OpenSSL provider 与部署脚本。
+
+产品目前有两款板卡，均为 AMD Virtex UltraScale+ VU3P，基于 OpenNIC shell；PQC 卸载以 NM100-A 为主要平台。
+
+| 型号 | 名称 | 接口 | 镜像前缀 |
+|---|---|---|---|
+| **YuanNIC-NM100-A** | `YN2X100GVU3PA` | 2 × 100G QSFP28（CMAC，RS-FEC） | `YN2X100GVU3PA` |
+| **YuanNIC-NM40-B** | `YN4X010GVU3PB` | 4 × 10G SFP+ | `YN4X010GVU3PB` |
 
 ## 为什么要把 PQC 卸载进硬件
 
@@ -62,7 +69,7 @@ HTTPS 吞吐（长连接，1 / 4 / 8 核）：AES-128-GCM 16.6 / 62.0 / 124.5 Gb
 | 网口 | 2 × 100G QSFP28（CMAC，RS-FEC） |
 | 主机接口 | PCIe Gen3 x16，QDMA（2 个 PF、512 个队列），主机侧约 126 Gbit/s |
 | 基础设计 | AMD OpenNIC shell |
-| 现有功能 | 网卡；测试仪（硬件发包、收包过滤与统计、时延抖动、RoCEv2 时间戳）；flash 在线升级（base / active 双镜像，出错回退） |
+| 现有功能 | 网卡；flash 在线升级（base / active 双镜像，出错回退）；PQC 卸载引擎（P1 软件侧已完成） |
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
@@ -74,7 +81,58 @@ HTTPS 吞吐（长连接，1 / 4 / 8 核）：AES-128-GCM 16.6 / 62.0 / 124.5 Gb
 </tr>
 </table>
 
-板卡本体为半高半长，挡片按机箱槽位选配：上表同一块卡的两种形态，全高与半高只换挡片，板卡本体与端口相同。
+板卡本体为半高半长，挡片按机箱槽位选配：上表同一块卡的两种形态，全高与半高只换挡片，板卡本体与端口相同。打流测试用外部 ConnectX-7 + DPDK，卡上原有的硬件测试仪已从 active 版本移除，资源留给 PQC / 国密加速。
+
+## 仓库结构
+
+```
+code/vivado/YuanNIC-NM100-A/   NM100-A 工程（active = release 主线，boot = base/golden，出错回退用）
+code/vivado/YuanNIC-NM40-B/    NM40-B 工程（4 × 10G，active / boot 同上）
+code/kernel/                   Linux 内核驱动 yuannic.ko（网卡 + 控制字符设备 /dev/yuannic）
+code/ynictrl/                  flash 烧写 / 管理工具 ynictrl
+code/pqc/                      OpenSSL provider yuanpqc + FPGA 引擎的软件设备模拟器
+code/github/                   第三方开源代码原样导入
+deploy/                        依赖安装、烧写、基线测试、寄存器调试脚本
+docs/                          图示与标识（image/、logo/）
+```
+
+`code/github/` 下的第三方源码保持上游原样，只做 out-of-tree 编译，各目录保留自己的许可证：
+
+| 目录 | 上游 | 版本 | 许可证 |
+|---|---|---|---|
+| `Tongsuo/` | [Tongsuo](https://github.com/Tongsuo-Project/Tongsuo) | 8.5.0（OpenSSL 3.5.4） | Apache-2.0 |
+| `nginx/` | [nginx](https://github.com/nginx/nginx) | 1.30.8 | BSD-2-Clause |
+| `wrk/` | [wrk](https://github.com/wg/wrk) | `a211dd5` | Modified Apache-2.0 |
+| `intel-ipsec-mb/` | [intel-ipsec-mb](https://github.com/intel/intel-ipsec-mb) | v3.0.0 | BSD-3-Clause |
+| `cryptography-primitives/` | [cryptography-primitives](https://github.com/intel/cryptography-primitives) | v2.4.0 | Apache-2.0 |
+| `QAT_Engine/` | [QAT_Engine](https://github.com/intel/QAT_Engine) | v2.3.0 | BSD-3-Clause |
+| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44`（仅 ML-KEM 测试向量） | NIST 软件声明 |
+| `verilator/` | [verilator](https://github.com/verilator/verilator) | v5.046 | LGPL-3.0 / Artistic-2.0 |
+| `dpdk/` | [dpdk](https://github.com/DPDK/dpdk) | 25.11.4 | BSD-3-Clause / LGPL-2.1 |
+
+## 快速开始
+
+主机侧要求 Ubuntu 22.04.5 LTS、x86_64；FPGA 需要 Vivado 2026.2。
+
+```sh
+sudo deploy/yuansec_install.sh          # 安装编译依赖（apt，只用 Ubuntu 官方源）
+make -C code                            # 内核驱动 yuannic.ko + 管理工具 ynictrl
+sudo deploy/yuansec_install.sh github   # 第三方组件依赖
+make -C code/github                     # 第三方组件，约 1 分钟，装到 output/github/install/
+make -C code/pqc check                  # yuanpqc provider：ACVP 向量、EVP、TLS 握手测试
+```
+
+FPGA 工程用 Vivado 2026.2 打开对应的 `.xpr` 直接编译：`code/vivado/YuanNIC-NM100-A/active/YuanSec-2X100G.xpr`（boot 同名目录下是 base/golden 镜像），NM40-B 为 `YuanSec-4X10G.xpr`。
+
+`deploy/` 下的脚本：
+
+| 脚本 | 用途 |
+|---|---|
+| `yuansec_install.sh` | 编译依赖安装，按 `base` / `github` / `kernel` / `test` 分组 |
+| `flash_and_init.sh` | 烧写镜像并完成驱动加载、网口配置 |
+| `yuansec_perf_test.sh` | 版本级回归基线：网口直连吞吐、引擎时延与吞吐、算法正确性、对称算法 |
+| `yuancli` | BAR2 寄存器调试与 `reset` 等维护命令 |
+| `yuannic_user_build.sh` | 生成用户包 |
 
 ## 技术路线
 
@@ -82,33 +140,14 @@ PQC 卸载分六个阶段推进，当前 P0 / P1 已完成：
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
-| P0 环境与基线 | 铜锁编译；基线测试体系（无 QAT / AVX-512 / QAT / FPGA 六个场景）；纯软件基准 | 纯软件、AVX-512 两个场景已完成 |
+| P0 环境与基线 | 铜锁编译；基线测试体系（无 QAT / AVX-512 / QAT / FPGA 六个场景）；纯软件基准 | 纯软件、AVX-512 两个场景已完成；QAT 场景待确认 |
 | P1 软件 provider | `code/pqc/` 的 provider 骨架 + 软件设备模拟器，先做 ML-KEM-768 | **已完成**：yuanpqc（ML-KEM-512/768/1024）+ 模拟器；NIST ACVP 向量、混合组 TLS 握手、设备不可用时自动回退均已验证 |
 | P2 RTL 仿真 | ML-KEM-768 / ML-DSA-65 引擎，用 NIST ACVP 测试向量仿真 | 待开始 |
-| P3 上板联调 | BAR2 `0x300000` 寄存器窗口、驱动字符设备、provider 接硬件 | 待开始 |
+| P3 上板联调 | BAR2 `0x100000` 寄存器窗口、驱动字符设备、provider 接硬件 | 待开始 |
 | P4 性能 | QDMA 专用队列、异步、批量；与纯软件、QAT 对比 | 待开始 |
 | P5 扩展 | 其他参数集、SLH-DSA、DPDK cryptodev、内核 crypto API | 待开始 |
 
 P1 的收获值得单独说一句：provider 骨架和软件模拟器先于 RTL 存在，让算法、接口与回退逻辑在没有硬件的情况下就能被验证。等到 P3 真正上板时，软件这一侧已经是通的。
-
-## 仓库结构
-
-```
-code/vivado/active/     release 工程，开发主线
-code/vivado/boot/       base / golden 工程（flash 0x0，出错回退用）
-code/kernel/            Linux 内核驱动 yuannic.ko
-code/ynictrl/           flash 烧写 / 管理工具
-code/pqc/               OpenSSL provider yuanpqc + FPGA 引擎软件模拟器
-code/github/            第三方源码原样导入：铜锁、nginx、wrk、Intel IPsec MB、
-                        QAT_Engine、NIST ACVP 测试向量
-build/                  FPGA 一键编译脚本
-deploy/                 依赖安装脚本
-test/pqc_baseline/      PQC / TLS 基线测试脚本与每次的结果
-docs/                   板卡手册、寄存器表、多重引导等原始文档
-tool/                   编译监控等辅助脚本
-```
-
-完整工程在开发仓库 [YuanSec_Dev](https://github.com/YuanGrid/YuanSec_Dev)，本仓库作为公开门面，同步产品定位、规格与阶段性结论。
 
 ## 相关项目
 
@@ -126,4 +165,4 @@ YuanSec 以开源方式推进。密码算法硬件实现、PQC 迁移工程化�
 
 Copyright (c) 2026 苏州垣易科技有限公司（YuanGrid）。[Apache-2.0](LICENSE)。
 
-`code/github/` 下的第三方源码保留各自许可证（Apache-2.0、BSD、Modified Apache 2.0 等），见各目录的 LICENSE 文件。
+`code/github/` 下的第三方源码保留各自许可证（Apache-2.0、BSD、Modified Apache 2.0、LGPL 等），见各目录的 LICENSE 文件。

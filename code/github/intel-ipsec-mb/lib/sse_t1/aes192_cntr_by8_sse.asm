@@ -1,0 +1,432 @@
+;;
+;; Copyright (c) 2012-2026, Intel Corporation
+;;
+;; SPDX-License-Identifier: BSD-3-Clause
+;;
+
+%include "include/os.inc"
+%include "include/memcpy.inc"
+%include "include/const.inc"
+%include "include/reg_sizes.inc"
+%include "include/clear_regs.inc"
+%include "include/align_sse.inc"
+
+; routine to do AES192 CNTR enc/decrypt "by8"
+; XMM registers are clobbered. Saving/restoring must be done at a higher level
+
+%ifndef AES_CNTR_192
+%define AES_CNTR_192 aes_cntr_192_sse
+%endif
+
+extern byteswap_const, ddq_add_1, ddq_add_2, ddq_add_3, ddq_add_4
+extern ddq_add_5, ddq_add_6, ddq_add_7, ddq_add_8
+
+%define CONCAT(a,b) a %+ b
+%define MOVDQ movdqu
+
+%define xdata0  xmm0
+%define xdata1  xmm1
+%define xpart   xmm1
+%define xdata2  xmm2
+%define xdata3  xmm3
+%define xdata4  xmm4
+%define xdata5  xmm5
+%define xdata6  xmm6
+%define xdata7  xmm7
+%define xcounter xmm8
+%define xtmp    xmm8
+%define xbyteswap xmm9
+%define xtmp2   xmm9
+%define xkey0   xmm10
+%define xtmp3   xmm10
+%define xkey4   xmm11
+%define xkey8   xmm12
+%define xkey12  xmm13
+%define xkeyA   xmm14
+%define xkeyB   xmm15
+
+%ifdef LINUX
+%define p_in      rdi
+%define p_IV      rsi
+%define p_keys    rdx
+%define p_out     rcx
+%define num_bytes r8
+%define num_bits  r8
+%define p_ivlen   r9
+%else
+%define p_in      rcx
+%define p_IV      rdx
+%define p_keys    r8
+%define p_out     r9
+%define num_bytes r10
+%define num_bits  r10
+%define p_ivlen   qword [rsp + 8*6 + XMM_SAVE_SIZE]
+%endif
+
+%define tmp     r11
+
+%define r_bits   r12
+%define tmp2    r13
+%define mask    r14
+
+%ifndef LINUX
+%define XMM_SAVE_SIZE (10*16)
+%else
+%define XMM_SAVE_SIZE 0
+%endif
+
+%macro do_aes_load 2
+        do_aes %1, %2, 1
+%endmacro
+
+%macro do_aes_noload 2
+        do_aes %1, %2, 0
+%endmacro
+
+; do_aes num_in_par load_keys
+; This increments p_in, but not p_out
+%macro do_aes 3
+%define %%by %1
+%define %%cntr_type %2
+%define %%load_keys %3
+
+%define %%PADD paddd
+
+%if (%%load_keys)
+        movdqa  xkey0, [p_keys + 0*16]
+%endif
+
+        movdqa  xdata0, xcounter
+        pshufb  xdata0, xbyteswap
+%assign i 1
+%rep (%%by - 1)
+        movdqa  CONCAT(xdata,i), xcounter
+        %%PADD  CONCAT(xdata,i), [rel CONCAT(ddq_add_,i)]
+        pshufb  CONCAT(xdata,i), xbyteswap
+%assign i (i + 1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 1*16]
+
+        pxor    xdata0, xkey0
+        %%PADD  xcounter, [rel CONCAT(ddq_add_,%%by)]
+
+%assign i 1
+%rep (%%by - 1)
+        pxor    CONCAT(xdata,i), xkey0
+%assign i (i + 1)
+%endrep
+
+        movdqa  xkeyB, [p_keys + 2*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 1
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 3*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyB          ; key 2
+%assign i (i+1)
+%endrep
+
+        add     p_in, 16*%%by
+
+%if (%%load_keys)
+        movdqa  xkey4, [p_keys + 4*16]
+%endif
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 3
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 5*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkey4          ; key 4
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyB, [p_keys + 6*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 5
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 7*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyB          ; key 6
+%assign i (i+1)
+%endrep
+
+%if (%%load_keys)
+        movdqa  xkey8, [p_keys + 8*16]
+%endif
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 7
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 9*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkey8          ; key 8
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyB, [p_keys + 10*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 9
+%assign i (i+1)
+%endrep
+
+        movdqa  xkeyA, [p_keys + 11*16]
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyB          ; key 10
+%assign i (i+1)
+%endrep
+
+%if (%%load_keys)
+        movdqa  xkey12, [p_keys + 12*16]
+%endif
+%assign i 0
+%rep %%by
+        aesenc  CONCAT(xdata,i), xkeyA          ; key 11
+%assign i (i+1)
+%endrep
+
+%assign i 0
+%rep %%by
+        aesenclast      CONCAT(xdata,i), xkey12 ; key 12
+%assign i (i+1)
+%endrep
+
+%assign i 0
+%rep (%%by / 2)
+%assign j (i+1)
+        MOVDQ   xkeyA, [p_in + i*16 - 16*%%by]
+        MOVDQ   xkeyB, [p_in + j*16 - 16*%%by]
+        pxor    CONCAT(xdata,i), xkeyA
+        pxor    CONCAT(xdata,j), xkeyB
+%assign i (i+2)
+%endrep
+%if (i < %%by)
+        MOVDQ   xkeyA, [p_in + i*16 - 16*%%by]
+        pxor    CONCAT(xdata,i), xkeyA
+%endif
+
+%assign i 0
+%rep %%by
+        MOVDQ   [p_out  + i*16], CONCAT(xdata,i)
+%assign i (i+1)
+%endrep
+%endmacro
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+mksection .text
+
+;; Macro performing AES-CTR.
+;;
+%macro DO_CNTR 1
+%define %%CNTR_TYPE %1 ; [in] Type of CNTR operation to do (CNTR/CCM)
+
+%ifndef LINUX
+        ;; Windows x64 ABI: xmm6-xmm15 are callee-saved
+        sub     rsp, XMM_SAVE_SIZE
+        movdqu  [rsp + 0*16], xmm6
+        movdqu  [rsp + 1*16], xmm7
+        movdqu  [rsp + 2*16], xmm8
+        movdqu  [rsp + 3*16], xmm9
+        movdqu  [rsp + 4*16], xmm10
+        movdqu  [rsp + 5*16], xmm11
+        movdqu  [rsp + 6*16], xmm12
+        movdqu  [rsp + 7*16], xmm13
+        movdqu  [rsp + 8*16], xmm14
+        movdqu  [rsp + 9*16], xmm15
+        mov     num_bytes, [rsp + 8*5 + XMM_SAVE_SIZE]
+%endif
+
+        ;; check for zero length message
+        or      num_bytes, num_bytes
+        jz      %%do_return2
+
+        movdqa  xbyteswap, [rel byteswap_const]
+%ifidn %%CNTR_TYPE, CNTR
+        test    p_ivlen, 16
+        jnz     %%iv_is_16_bytes
+        ; Read 12 bytes: Nonce + ESP IV. Then pad with block counter 0x00000001
+        mov     DWORD(tmp), 0x01000000
+        pinsrq  xcounter, [p_IV], 0
+        pinsrd  xcounter, [p_IV + 8], 2
+        pinsrd  xcounter, DWORD(tmp), 3
+%endif
+
+align_label
+%%bswap_iv:
+        pshufb  xcounter, xbyteswap
+
+        ;; calculate len
+        mov     tmp, num_bytes
+        and     tmp, 7*16
+        jz      %%chk       ; multiple of 8 blocks and/or below 16 bytes
+
+        ; 1 <= tmp <= 7
+        cmp     tmp, 4*16
+        jg      %%gt4
+        je      %%eq4
+
+        ; 1 <= tmp <= 3
+        cmp     tmp, 2*16
+        jg      %%eq3
+        je      %%eq2
+
+align_label
+%%eq1:
+        do_aes_load     1, %%CNTR_TYPE  ; 1 block
+        add     p_out, 1*16
+        jmp     %%chk
+
+align_label
+%%eq2:
+        do_aes_load     2, %%CNTR_TYPE  ; 2 blocks
+        add     p_out, 2*16
+        jmp      %%chk
+
+align_label
+%%eq3:
+        do_aes_load     3, %%CNTR_TYPE  ; 3 blocks
+        add     p_out, 3*16
+        jmp     %%chk
+
+align_label
+%%eq4:
+        do_aes_load     4, %%CNTR_TYPE
+        add     p_out, 4*16
+        jmp     %%chk
+
+align_label
+%%gt4:
+        ; 5 <= tmp <= 7
+        cmp     tmp, 6*16
+        jg      %%eq7
+        je      %%eq6
+
+align_label
+%%eq5:
+        do_aes_load     5, %%CNTR_TYPE
+        add     p_out, 5*16
+        jmp     %%chk
+
+align_label
+%%eq6:
+        do_aes_load     6, %%CNTR_TYPE
+        add     p_out, 6*16
+        jmp     %%chk
+
+align_label
+%%eq7:
+        do_aes_load     7, %%CNTR_TYPE
+        add     p_out, 7*16
+        ; fall through to chk
+align_label
+%%chk:
+        and     num_bytes, ~(7*16)
+        jz      %%do_return2
+
+        cmp     num_bytes, 16
+        jb      %%last
+
+        ; process multiples of 4 blocks
+        movdqa  xkey0, [p_keys + 0*16]
+        movdqa  xkey4, [p_keys + 4*16]
+        movdqa  xkey8, [p_keys + 8*16]
+        movdqa  xkey12, [p_keys + 12*16]
+
+align_loop
+%%main_loop2:
+        ; num_bytes is a multiple of 8 blocks + partial bytes
+        do_aes_noload   8, %%CNTR_TYPE
+        add     p_out,  8*16
+        sub     num_bytes, 8*16
+        cmp     num_bytes, 8*16
+        jae     %%main_loop2
+
+        ; Check if there is a partial block
+        or      num_bytes, num_bytes
+        jnz    %%last
+
+align_label
+%%do_return2:
+
+%ifdef SAFE_DATA
+        clear_scratch_xmms_sse_asm
+%endif ;; SAFE_DATA
+
+%ifndef LINUX
+        movdqu  xmm6,  [rsp + 0*16]
+        movdqu  xmm7,  [rsp + 1*16]
+        movdqu  xmm8,  [rsp + 2*16]
+        movdqu  xmm9,  [rsp + 3*16]
+        movdqu  xmm10, [rsp + 4*16]
+        movdqu  xmm11, [rsp + 5*16]
+        movdqu  xmm12, [rsp + 6*16]
+        movdqu  xmm13, [rsp + 7*16]
+        movdqu  xmm14, [rsp + 8*16]
+        movdqu  xmm15, [rsp + 9*16]
+        add     rsp, XMM_SAVE_SIZE
+%endif
+
+        ret
+
+align_label
+%%last:
+
+        ; load partial block into XMM register
+        simd_load_sse_15_1 xpart, p_in, num_bytes
+
+%%final_ctr_enc:
+        ; Encryption of a single partial block
+        pshufb  xcounter, xbyteswap
+        movdqa  xdata0, xcounter
+        pxor    xdata0, [p_keys + 16*0]
+%assign i 1
+%rep 11
+        aesenc  xdata0, [p_keys + 16*i]
+%assign i (i+1)
+%endrep
+        ; created keystream
+        aesenclast xdata0, [p_keys + 16*i]
+
+        ; xor keystream with the message (scratch)
+        pxor    xdata0, xpart
+
+align_label
+%%store_output:
+        ; copy result into the output buffer
+        simd_store_sse_15 p_out, xdata0, num_bytes, tmp, rax
+
+        jmp     %%do_return2
+
+align_label
+%%iv_is_16_bytes:
+        ; Read 16 byte IV: Nonce + ESP IV + block counter (BE)
+        movdqu  xcounter, [p_IV]
+        jmp     %%bswap_iv
+%endmacro
+
+;; aes_cntr_192_sse(void *in, void *IV, void *keys, void *out, UINT64 num_bytes, UINT64 iv_len)
+MKGLOBAL(AES_CNTR_192,function,internal)
+align_function
+AES_CNTR_192:
+        DO_CNTR CNTR
+
+mksection stack-noexec

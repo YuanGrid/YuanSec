@@ -1,0 +1,205 @@
+{
+   "algorithm": "CMAC",
+   "generatorVersion": "RFC4493",
+   "header": [
+      "Test vectors of type MacTest are intended for testing the generation and verification of MACs."
+   ],
+   "notes": {},
+   "numberOfTests": 17,
+   "schema": "mac_test_schema_v1.json",
+   "testGroups": [
+      {
+         "keySize": 128,
+         "source": "https://tools.ietf.org/html/rfc4493",
+         "tagSize": 128,
+         "tests": [
+            {
+               "comment": "Msg size 0",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "",
+               "result": "valid",
+               "tag": "bb1d6929e95937287fa37d129b756746",
+               "tcId": 1
+            },
+            {
+               "comment": "Msg size 16",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172a",
+               "result": "valid",
+               "tag": "070a16b46b4d4144f79bdd9dd04a287c",
+               "tcId": 2
+            },
+            {
+               "comment": "Msg size 40",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+               "result": "valid",
+               "tag": "dfa66747de9ae63030ca32611497c827",
+               "tcId": 3
+            },
+            {
+               "comment": "Msg size 64",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+               "result": "valid",
+               "tag": "51f0bebf7e3b9d92fc49741779363cfe",
+               "tcId": 4
+            }
+         ],
+         "type": "MacTest"
+      },
+      {
+         "keySize": 128,
+         "source": "https://tools.ietf.org/html/rfc4493",
+         "tagSize": 120,
+         "tests": [
+            {
+               "comment": "Msg size 0, Tag size 15",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "",
+               "result": "valid",
+               "tag": "bb1d6929e95937287fa37d129b756746",
+               "tcId": 5
+            },
+            {
+               "comment": "Msg size 16, Tag size 15",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172a",
+               "result": "valid",
+               "tag": "070a16b46b4d4144f79bdd9dd04a287c",
+               "tcId": 6
+            },
+            {
+               "comment": "Msg size 40, Tag size 15",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+               "result": "valid",
+               "tag": "dfa66747de9ae63030ca32611497c827",
+               "tcId": 7
+            },
+            {
+               "comment": "Msg size 64, Tag size 15",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+               "result": "valid",
+               "tag": "51f0bebf7e3b9d92fc49741779363cfe",
+               "tcId": 8
+            }
+         ],
+         "type": "MacTest"
+      },
+      {
+         "keySize": 128,
+         "source": "https://tools.ietf.org/html/rfc4493",
+         "tagSize": 96,
+         "tests": [
+            {
+               "comment": "Msg size 0, Tag size 12",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "",
+               "result": "valid",
+               "tag": "bb1d6929e95937287fa37d129b756746",
+               "tcId": 9
+            },
+            {
+               "comment": "Msg size 16, Tag size 12",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172a",
+               "result": "valid",
+               "tag": "070a16b46b4d4144f79bdd9dd04a287c",
+               "tcId": 10
+            },
+            {
+               "comment": "Msg size 40, Tag size 12",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+               "result": "valid",
+               "tag": "dfa66747de9ae63030ca32611497c827",
+               "tcId": 11
+            },
+            {
+               "comment": "Msg size 64, Tag size 12",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+               "result": "valid",
+               "tag": "51f0bebf7e3b9d92fc49741779363cfe",
+               "tcId": 12
+            }
+         ],
+         "type": "MacTest"
+      },
+      {
+         "keySize": 128,
+         "source": "https://tools.ietf.org/html/rfc4493",
+         "tagSize": 32,
+         "tests": [
+            {
+               "comment": "Msg size 0, Tag size 4",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "",
+               "result": "valid",
+               "tag": "bb1d6929e95937287fa37d129b756746",
+               "tcId": 13
+            },
+            {
+               "comment": "Msg size 16, Tag size 4",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172a",
+               "result": "valid",
+               "tag": "070a16b46b4d4144f79bdd9dd04a287c",
+               "tcId": 14
+            },
+            {
+               "comment": "Msg size 40, Tag size 4",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+               "result": "valid",
+               "tag": "dfa66747de9ae63030ca32611497c827",
+               "tcId": 15
+            },
+            {
+               "comment": "Msg size 64, Tag size 4",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
+               "result": "valid",
+               "tag": "51f0bebf7e3b9d92fc49741779363cfe",
+               "tcId": 16
+            }
+         ],
+         "type": "MacTest"
+      },
+      {
+         "keySize": 128,
+         "source": "https://tools.ietf.org/html/rfc4493",
+         "tagSize": 128,
+         "tests": [
+            {
+               "comment": "Msg size 8",
+               "flags": [],
+               "key": "2b7e151628aed2a6abf7158809cf4f3c",
+               "msg": "6bc1bee22e409f96",
+               "result": "valid",
+               "tag": "dc87cdcf77a2f1829e012c4d31af2f8b",
+               "tcId": 17
+            }
+         ],
+         "type": "MacTest"
+      }
+   ]
+}

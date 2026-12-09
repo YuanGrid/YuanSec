@@ -1,0 +1,63 @@
+/*****************************************************************************
+ Copyright (c) 2021-2026, Intel Corporation
+
+ SPDX-License-Identifier: BSD-3-Clause
+*****************************************************************************/
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <setjmp.h>
+#include <signal.h>
+
+#include <intel-ipsec-mb.h>
+#include "gcm_ctr_vectors_test.h"
+#include "utils.h"
+
+#ifdef _WIN32
+#define __func__ __FUNCTION__
+#endif
+
+#define BUFF_SIZE 4
+#define MAX_BUFFS 17
+
+int
+direct_api_param_test(struct IMB_MGR *mb_mgr);
+
+/* Check if imb_errno contains unexpected value */
+static int
+unexpected_err(IMB_MGR *mgr, const IMB_ERR expected_err, const char *func_desc)
+{
+        const IMB_ERR err = imb_get_errno(mgr);
+
+        if (err != expected_err) {
+                printf("%s error: expected %s, got %s\n",
+                       func_desc, imb_get_strerror(expected_err),
+                       imb_get_strerror(err));
+                return 1;
+        }
+        return 0;
+}
+
+#ifdef _WIN32
+#define __func__ __FUNCTION__
+#endif
+
+/* Used to restore environment after potential segfaults */
+jmp_buf dir_api_param_env;
+
+#ifndef DEBUG
+#ifndef _WIN32
+static void seg_handler(int signum) __attribute__((noreturn));
+#endif
+/* Signal handler to handle segfaults */
+static void
+seg_handler(int signum)
+{
+        (void) signum; /* unused */
+
+        signal(SIGSEGV, seg_handler); /* reset handler */
+        longjmp(dir_api_param_env, 1); /* reset dir_api_param_env */
+}
+#endif /* DEBUG */

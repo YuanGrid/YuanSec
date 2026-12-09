@@ -1,0 +1,825 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (c) 2026 苏州垣易科技有限公司（YuanGrid）
+"""yuancli - YuanNIC-NM100-A 寄存器读写与程序调试工具。
+
+定位和 YuanRDMA 的 yuancli 相同：不开 Vivado、不上 JTAG，从主机直接读写网卡 BAR2，
+用来做上板调试时的寄存器核对、链路自检和卡死现场取证。
+
+访问路径：/dev/yuannic 的 mmap（yuannic.ko 的 control_device.c 提供）。
+注意驱动在 mmap 前必须先知道操作哪块卡，所以本工具会先发一次 IOCTL_SET_NET_ID
+选卡，再 mmap；不选卡直接 mmap 内核会返回 ENODEV。
+
+地址一律写 **BAR2 内的字节偏移**，也就是 RTL 里 system_decoder 的地址：
+    yuancli read 0x038      # FPGA 温度
+    yuancli read 0x8024     # CMAC0 core 版本
+    yuancli read 0xF100     # flash 升级接口状态
+
+子命令：
+    read   <地址> [数量]              读，从地址起连读
+    write  <地址> <值>                写（16 进制）
+    dump   [起始] [长度]              16 字节一行转储
+    scan   [起始] [长度]              只列非 0 / 非 0xdeadbeef / 非占位回显的地址
+    watch  <地址> [-i 秒] [-n 次数]   轮询，只在值变化时打印
+    decode <地址>                     按寄存器表逐位解释
+    counters                          把 64 位计数器的高低 32 位拼起来打印
+    status                            一次健康检查（链路 / 温度 / fault / flash / 引擎）
+    map                               BAR2 地址映射表
+    info                              网卡、驱动、固件信息
+    regs                              常用状态寄存器一览
+
+全局选项：
+    -d, --bdf <BDF>   指定网卡，如 0000:3b:00.0（默认自动找第一块 yuannic 网卡）
+    -j, --json        机读输出
+    -f, --force       允许写 0x00000-0x0FFFF 的 shell 控制区（写错要重载驱动）
+"""
+
+import argparse
+import fcntl
+import json
+import mmap
+import os
+import re
+import struct
+import subprocess
+import sys
+import time
+
+DEV = "/dev/yuannic"
+SYSFS_PCI = "/sys/bus/pci/devices"
+
+# control_interface.h: IOCTL_SET_NET_ID = _IOW('P', 1, uint32_t)
+IOCTL_SET_NET_ID = 0x40045001
+
+# system_decoder.sv 里 SCFG 的 default 分支返回这个值，用来判断地址是否真的有寄存器
+SENTINEL = 0xDEADBEEF
+# 驱动在 BAR2 0x0 读到这个值就认为当前是 PCIe5 寄存器模式（偏移要左移 1）
+PCIE5_MAGIC = 0x4E540000
+
+# ---------------------------------------------------------------------------
+# BAR2 地址映射，来自 system_decoder.sv 的 localparam（C_NUM_SLAVES = 12）
+# ---------------------------------------------------------------------------
+REGIONS = [
+    # (起始, 结束, 名字, 说明)
+    (0x000000, 0x000FFF, "scfg",    "system_configuration：版本、复位、状态、计数器"),
+    (0x001000, 0x005FFF, "qdma",    "QDMA 子系统（每 PF 0x1000，子系统基址 +0x4000）"),
+    (0x008000, 0x00AFFF, "cmac0",   "CMAC 0：配置 0x000-0x0FF，状态 0x200-，adapter 0x3000-"),
+    (0x00B000, 0x00BFFF, "adap0",   "packet adapter 0"),
+    (0x00C000, 0x00EFFF, "cmac1",   "CMAC 1：同 CMAC 0 的布局"),
+    (0x00F000, 0x00FFFF, "flash",   "packet adapter 1 = flash 在线升级接口（ynictrl 用）"),
+    (0x010000, 0x011FFF, "sysmon",  "Sysmon：温度、电压"),
+    (0x100000, 0x1FFFFF, "engine",  "预留的 PQC / 国密引擎窗（当前是占位从设备）"),
+    (0x200000, 0x23FFFF, "rx_pkt0", "空闲槽位（占位从设备）"),
+    (0x240000, 0x27FFFF, "rx_pkt1", "空闲槽位（占位从设备）"),
+    (0x280000, 0x2BFFFF, "rx_pkt2", "空闲槽位（占位从设备）"),
+    (0x2C0000, 0x2FFFFF, "rx_pkt3", "空闲槽位（占位从设备）"),
+]
+
+# 占位从设备 axi_lite_slave 的 REG_PREFIX（shell_top.sv）
+STUB_PREFIX = {0x100000: 0xE000,
+               0x200000: 0xD000, 0x240000: 0xD001,
+               0x280000: 0xD002, 0x2C0000: 0xD003}
+
+# ---------------------------------------------------------------------------
+# 寄存器表。地址取自 system_registers.v / flash_update.v / register_map.h，
+# 改了 RTL 要同步改这里（deploy/AGENTS.md 有说明）。
+# ---------------------------------------------------------------------------
+REGS = {
+    # ---- system_configuration（SCFG，0x000-0xFFF，寄存器地址位宽 12）----
+    0x000: ("REG_DATE",             "编译日期"),
+    0x004: ("REG_SYSTEM_RST",       "系统复位（写 1 触发）"),
+    0x008: ("REG_SYSTEM_STATUS",    "系统状态 bit0"),
+    0x00C: ("REG_SHELL_RST",        "shell 复位（只写）：bit0+5+9 = RX 通路组，bit4/8 = CMAC0/1"),
+    0x010: ("REG_SHELL_STATUS",     "shell 复位完成：bit0 QDMA，bit4 CMAC0，bit5 adapter0，bit8 CMAC1，bit9 adapter1"),
+    0x014: ("REG_USER_RST",         "用户逻辑复位，每位对应一个子模块"),
+    0x018: ("REG_USER_STATUS",      "用户逻辑状态"),
+    0x01C: ("REG_TIMESTAMP_S",      "校时：秒"),
+    0x020: ("REG_TIMESTAMP_M",      "校时：分"),
+    0x024: ("REG_TIMESTAMP_H",      "校时：时"),
+    0x028: ("REG_TIMESTAMP_EN",     "校时使能"),
+    0x02C: ("REG_VERSION",          "板卡版本 {速率,端口数,接口类型,板型,硬件版本}"),
+    0x030: ("REG_STATIS_CLEAR",     "统计清零 bit0"),
+    0x034: ("REG_TIME",             "编译时间"),
+    0x038: ("REG_FPGA_TEMPER",      "FPGA 温度（摄氏度）"),
+    0x040: ("REG_PF0_PORT_NUMBER",  "PF0 端口数"),
+    0x044: ("REG_PF1_PORT_NUMBER",  "PF1 端口数"),
+    0x048: ("REG_PF2_PORT_NUMBER",  "PF2 端口数"),
+    0x04C: ("REG_PF3_PORT_NUMBER",  "PF3 端口数"),
+    0x050: ("REG_PORT_SPEED",       "端口速率编码（3 = 100G）"),
+    0x060: ("REG_ROCEV2_EN_0",      "RoCEv2 时间戳使能 0"),
+    0x064: ("REG_ROCEV2_EN_1",      "RoCEv2 时间戳使能 1"),
+    # ---- 链路状态（注意：这几个在 SCFG 里，不在 CMAC 窗口）----
+    0x1B8: ("REG_LINK_FAULT",       "接收 fault：bit0-3 local，bit4-7 remote"),
+    0x1BC: ("REG_LINK_UP",          "链路状态 bit0-3 对应 port0-3"),
+    # ---- 调试计数器（低 32 位在前，高 32 位在后，用 counters 子命令拼）----
+    0x0F8: ("DBG_C2H_DROP_SUM_LO",  "C2H 丢包累计"),
+    0x100: ("DBG_H2C_TREADY_SUM_LO", "H2C tready 累计"),
+    0x108: ("DBG_C2H_TREADY_SUM_LO", "C2H tready 累计"),
+    0x110: ("DBG_H2C_TREADY_CNT",   "H2C tready 当前值"),
+    0x114: ("DBG_C2H_TREADY_CNT",   "C2H tready 当前值"),
+    0x118: ("DBG_QDMA0_TX_TLAST_LO", "QDMA0 TX 包数"),
+    0x138: ("DBG_QDMA0_RX_TLAST_LO", "QDMA0 RX 包数"),
+    0x158: ("DBG_MAC0_TX_TLAST_LO", "MAC0 TX 包数"),
+    0x178: ("DBG_MAC0_RX_TLAST_LO", "MAC0 RX 包数"),
+    0x198: ("DBG_CMAC0_ADAPTER_TLAST_LO", "CMAC0 adapter 包数"),
+    0x1C0: ("DBG_RX_BAD_FCS_0_LO",  "port0 接收 FCS 错包"),
+    0x1E0: ("DBG_TX_FRAME_ERROR_0_LO", "port0 发送帧错"),
+    0x200: ("DBG_CPL_FIFO_WR_LO",   "完成 FIFO 写入次数"),
+    0x208: ("DBG_CPL_FIFO_RD_LO",   "完成 FIFO 读出次数"),
+    0x218: ("DBG_QDMA0_TX_BYTE_LO", "QDMA0 TX 字节数"),
+    0x238: ("DBG_QDMA0_RX_BYTE_LO", "QDMA0 RX 字节数"),
+    0x258: ("DBG_PKT0_RX_CNT_LO",   "port0 收包数"),
+    0x278: ("DBG_ERR_STATUS",       "错误汇总状态"),
+    # ---- CMAC 0（基址 0x8000）----
+    0x8000: ("CMAC0_GT_RESET",        "GT 复位"),
+    0x8004: ("CMAC0_RESET",           "CMAC core 复位"),
+    0x8008: ("CMAC0_SWITCH_CORE_MODE", "切换 core mode"),
+    0x8020: ("CMAC0_CORE_MODE",       "core mode"),
+    0x8024: ("CMAC0_CORE_VERSION",    "core 版本"),
+    0x8090: ("CMAC0_GT_LOOPBACK",     "GT 环回"),
+    0x80A0: ("CMAC0_AN_CTRL_1",       "自协商控制 1"),
+    0x80A4: ("CMAC0_AN_CTRL_2",       "自协商控制 2"),
+    0x80A8: ("CMAC0_AN_ABILITY",      "自协商能力"),
+    0x80AC: ("CMAC0_LT_CTRL_1",       "链路训练控制"),
+    0x80B0: ("CMAC0_LT_TRAINED",      "链路训练完成"),
+    0x8200: ("CMAC0_STAT_TX_STATUS",  "TX 状态"),
+    0x8204: ("CMAC0_STAT_RX_STATUS",  "RX 状态"),
+    0x8208: ("CMAC0_STAT_STATUS_1",   "状态 1"),
+    0x820C: ("CMAC0_STAT_RX_BLOCK_LOCK",  "RX block lock"),
+    0x8210: ("CMAC0_STAT_RX_LANE_SYNC",   "RX lane sync"),
+    0x9000: ("CMAC0_RSFEC_IND_CORRECTION", "RSFEC 纠错指示"),
+    0x907C: ("CMAC0_RSFEC_ENABLE",    "RSFEC 使能"),
+    # ---- CMAC 1（基址 0xC000）----
+    0xC000: ("CMAC1_GT_RESET",        "GT 复位"),
+    0xC004: ("CMAC1_RESET",           "CMAC core 复位"),
+    0xC008: ("CMAC1_SWITCH_CORE_MODE", "切换 core mode"),
+    0xC020: ("CMAC1_CORE_MODE",       "core mode"),
+    0xC024: ("CMAC1_CORE_VERSION",    "core 版本"),
+    0xC090: ("CMAC1_GT_LOOPBACK",     "GT 环回"),
+    0xC0A0: ("CMAC1_AN_CTRL_1",       "自协商控制 1"),
+    0xC0A4: ("CMAC1_AN_CTRL_2",       "自协商控制 2"),
+    0xC0A8: ("CMAC1_AN_ABILITY",      "自协商能力"),
+    0xC0AC: ("CMAC1_LT_CTRL_1",       "链路训练控制"),
+    0xC0B0: ("CMAC1_LT_TRAINED",      "链路训练完成"),
+    0xC200: ("CMAC1_STAT_TX_STATUS",  "TX 状态"),
+    0xC204: ("CMAC1_STAT_RX_STATUS",  "RX 状态"),
+    0xC208: ("CMAC1_STAT_STATUS_1",   "状态 1"),
+    0xC20C: ("CMAC1_STAT_RX_BLOCK_LOCK",  "RX block lock"),
+    0xC210: ("CMAC1_STAT_RX_LANE_SYNC",   "RX lane sync"),
+    0xD000: ("CMAC1_RSFEC_IND_CORRECTION", "RSFEC 纠错指示"),
+    0xD07C: ("CMAC1_RSFEC_ENABLE",    "RSFEC 使能"),
+    # ---- flash 升级接口（ADAP1 = 0xF000，偏移见 flash_update.v）----
+    0xF100: ("FLASH_STATUS",        "状态，bit0 = busy（ynictrl 轮询这个）"),
+    0xF104: ("FLASH_READ_WORD_CMD", "按地址读一个 16 位字"),
+    0xF108: ("FLASH_READ_WORD_DATA", "读回的数据"),
+    0xF10C: ("FLASH_WRITE_WORD_CMD", "按地址写一个 16 位字"),
+    0xF110: ("FLASH_WRITE_WORD_DATA", "写入的数据"),
+    0xF114: ("FLASH_ERASE_CMD",     "擦除扇区"),
+    0xF118: ("FLASH_WRBUF_OFFSET",  "写缓冲偏移"),
+    0xF11C: ("FLASH_WRBUF_DATA",    "写缓冲数据"),
+    0xF120: ("FLASH_WRBUF_CMD",     "写缓冲提交"),
+    0xF124: ("FLASH_RDPAGE_CMD",    "按页读"),
+    0xF128: ("FLASH_RDPAGE_DATA",   "按页读数据"),
+    # ---- 引擎占位 ----
+    0x100000: ("ENGINE_STUB",       "读回 0xE000_xxxx 说明引擎还没接入"),
+}
+
+# 64 位计数器：(名字, 低 32 位地址)
+COUNTERS = [
+    ("C2H 丢包累计",        0x0F8),
+    ("H2C tready 累计",     0x100),
+    ("C2H tready 累计",     0x108),
+    ("QDMA0 TX 包数",       0x118),
+    ("QDMA1 TX 包数",       0x120),
+    ("QDMA2 TX 包数",       0x128),
+    ("QDMA3 TX 包数",       0x130),
+    ("QDMA0 RX 包数",       0x138),
+    ("QDMA1 RX 包数",       0x140),
+    ("QDMA2 RX 包数",       0x148),
+    ("QDMA3 RX 包数",       0x150),
+    ("MAC0 TX 包数",        0x158),
+    ("MAC1 TX 包数",        0x160),
+    ("MAC2 TX 包数",        0x168),
+    ("MAC3 TX 包数",        0x170),
+    ("MAC0 RX 包数",        0x178),
+    ("MAC1 RX 包数",        0x180),
+    ("MAC2 RX 包数",        0x188),
+    ("MAC3 RX 包数",        0x190),
+    ("CMAC0 adapter 包数",  0x198),
+    ("CMAC1 adapter 包数",  0x1A0),
+    ("CMAC2 adapter 包数",  0x1A8),
+    ("CMAC3 adapter 包数",  0x1B0),
+    ("port0 接收 FCS 错",   0x1C0),
+    ("port1 接收 FCS 错",   0x1C8),
+    ("port2 接收 FCS 错",   0x1D0),
+    ("port3 接收 FCS 错",   0x1D8),
+    ("port0 发送帧错",      0x1E0),
+    ("port1 发送帧错",      0x1E8),
+    ("port2 发送帧错",      0x1F0),
+    ("port3 发送帧错",      0x1F8),
+    ("完成 FIFO 写入",      0x200),
+    ("完成 FIFO 读出",      0x208),
+    ("QDMA0 TX 字节",       0x218),
+    ("QDMA1 TX 字节",       0x220),
+    ("QDMA2 TX 字节",       0x228),
+    ("QDMA3 TX 字节",       0x230),
+    ("QDMA0 RX 字节",       0x238),
+    ("QDMA1 RX 字节",       0x240),
+    ("QDMA2 RX 字节",       0x248),
+    ("QDMA3 RX 字节",       0x250),
+    ("port0 收包",          0x258),
+    ("port1 收包",          0x260),
+    ("port2 收包",          0x268),
+    ("port3 收包",          0x270),
+]
+
+
+def hexs(v, w=8):
+    return f"0x{v:0{w}x}"
+
+
+def reg_name(addr):
+    hit = REGS.get(addr)
+    return hit[0] if hit else ""
+
+
+def region_of(addr):
+    for lo, hi, name, _ in REGIONS:
+        if lo <= addr <= hi:
+            return name
+    return "?"
+
+
+def stub_echo(addr):
+    """占位从设备 axi_lite_slave 的读回应：{REG_PREFIX, 槽内偏移[15:0]}。"""
+    base = addr & ~0xFFFF
+    if base in STUB_PREFIX:
+        return (STUB_PREFIX[base] << 16) | (addr & 0xFFFF)
+    return None
+
+
+# ---------------------------------------------------------------------------
+# 选卡 + mmap
+# ---------------------------------------------------------------------------
+def find_cards():
+    """列出 (bdf, device, driver, bar2_size) 是 Xilinx 卡的设备。"""
+    cards = []
+    try:
+        entries = sorted(os.listdir(SYSFS_PCI))
+    except OSError:
+        return cards
+    for bdf in entries:
+        base = os.path.join(SYSFS_PCI, bdf)
+        try:
+            with open(f"{base}/vendor") as f:
+                if int(f.read().strip(), 16) != 0x10EE:
+                    continue
+            with open(f"{base}/device") as f:
+                device = int(f.read().strip(), 16)
+        except (OSError, ValueError):
+            continue
+        driver = ""
+        link = f"{base}/driver"
+        if os.path.islink(link):
+            driver = os.path.basename(os.readlink(link))
+        bar2 = bar2_size(base)
+        cards.append({"bdf": bdf, "device": device, "driver": driver, "bar2": bar2})
+    return cards
+
+
+def bar2_size(base):
+    """从 resource 文件第 3 行（BAR2）取长度。"""
+    try:
+        with open(f"{base}/resource") as f:
+            lines = f.read().splitlines()
+        start, end, _flags = lines[2].split()
+        return int(end, 16) - int(start, 16) + 1
+    except (OSError, IndexError, ValueError):
+        return 0
+
+
+def bdf_to_pdf(bdf):
+    """换算成驱动 IOCTL_SET_NET_ID 要的 pdf = domain<<24 | bus<<16 | dev<<8 | func。"""
+    dom, rest = bdf.split(":", 1)
+    bus, rest = rest.split(":", 1)
+    dev, func = rest.split(".", 1)
+    return ((int(dom, 16) & 0xFF) << 24) | ((int(bus, 16) & 0xFF) << 16) | \
+           ((int(dev, 16) & 0xFF) << 8) | (int(func, 16) & 0xFF)
+
+
+def _pick_card(bdf, require_driver):
+    cards = [c for c in find_cards() if c["bar2"]]
+    picked = None
+    if bdf:
+        for c in cards:
+            if c["bdf"].lower() == bdf.lower():
+                picked = c
+                break
+        if picked is None:
+            raise SystemExit(f"没找到网卡 {bdf}（现有：{[c['bdf'] for c in cards] or '无'}）")
+        if require_driver and picked["driver"] not in ("yuannic", "onic"):
+            raise SystemExit(f"{bdf} 当前没有绑定 yuannic 驱动（driver={picked['driver'] or '无'}）")
+    else:
+        for c in cards:
+            if c["driver"] in ("yuannic", "onic"):
+                picked = c
+                break
+        if picked is None and not require_driver and cards:
+            picked = cards[0]
+        if picked is None:
+            raise SystemExit("没找到 Xilinx 网卡（0x10ee），先确认 lspci 能看到卡")
+    return picked
+
+
+class Bar2:
+    """BAR2 的 mmap 视图。地址都是 BAR2 内的字节偏移。
+
+    有驱动时走 /dev/yuannic（IOCTL 选卡 + mmap，和其它命令一致）；
+    驱动没加载时退到 /sys/bus/pci/devices/<bdf>/resource2 直接 mmap——
+    复位这类操作本来就必须在驱动卸载状态下做，不能再要求驱动在位。
+    """
+
+    def __init__(self, bdf=None, dev=DEV):
+        self.via = "driver"
+        if os.path.exists(dev):
+            picked = _pick_card(bdf, require_driver=True)
+            self.fd = os.open(dev, os.O_RDWR | os.O_SYNC)
+            # 驱动在 mmap 时用的是静态的 net_pci_dev，先选卡再映射，否则返回 ENODEV
+            pdf = bdf_to_pdf(picked["bdf"])
+            try:
+                fcntl.ioctl(self.fd, IOCTL_SET_NET_ID, struct.pack("<I", pdf))
+            except OSError as e:
+                os.close(self.fd)
+                raise SystemExit(f"IOCTL_SET_NET_ID({picked['bdf']}) 失败：{e}")
+            self.map = None
+        else:
+            if os.geteuid() != 0:
+                raise SystemExit(f"找不到 {dev} 且当前不是 root："
+                                 "无驱动访问 /sys/.../resource2 需要 root")
+            picked = _pick_card(bdf, require_driver=False)
+            self.via = "sysfs"
+            self.fd = os.open(f"{SYSFS_PCI}/{picked['bdf']}/resource2",
+                              os.O_RDWR | os.O_SYNC)
+
+        self.bdf = picked["bdf"]
+        page = os.sysconf("SC_PAGE_SIZE")
+        size = min(picked["bar2"], 4 * 1024 * 1024)
+        self.map_len = (size + page - 1) // page * page
+        self.map = mmap.mmap(self.fd, self.map_len, mmap.MAP_SHARED,
+                             mmap.PROT_READ | mmap.PROT_WRITE)
+        self.pcie5 = self.read32(0) == PCIE5_MAGIC
+
+    def close(self):
+        try:
+            self.map.close()
+        finally:
+            os.close(self.fd)
+
+    def _check(self, addr):
+        if addr < 0 or addr + 4 > self.map_len:
+            raise SystemExit(f"地址 0x{addr:x} 超出 BAR2 映射（0x000000-0x{self.map_len - 1:06x}）")
+        if addr % 4:
+            raise SystemExit(f"地址 0x{addr:x} 没有按 4 字节对齐")
+
+    def read32(self, addr):
+        self._check(addr)
+        return struct.unpack_from("<I", self.map, addr)[0]
+
+    def write32(self, addr, value):
+        self._check(addr)
+        struct.pack_into("<I", self.map, addr, value & 0xFFFFFFFF)
+
+
+# ---------------------------------------------------------------------------
+# 子命令
+# ---------------------------------------------------------------------------
+def cmd_read(bar, addr, count, as_json):
+    rows = []
+    for i in range(count):
+        a = addr + 4 * i
+        v = bar.read32(a)
+        rows.append({"addr": a, "value": v, "name": reg_name(a),
+                     "unmapped": v == SENTINEL, "stub": v == stub_echo(a)})
+    if as_json:
+        print(json.dumps([{**r, "addr": hexs(r["addr"], 6), "value": hexs(r["value"])}
+                          for r in rows], indent=2))
+        return
+    for r in rows:
+        tag = "  <未映射>" if r["unmapped"] else "  <占位回显>" if r["stub"] else ""
+        print(f"0x{r['addr']:06x}  {hexs(r['value'])}  {r['name']:<26}{tag}")
+
+
+def cmd_write(bar, addr, value, force):
+    if addr < 0x10000 and not force:
+        raise SystemExit(
+            f"拒绝写 0x{addr:06x}：0x00000-0x0FFFF 是 shell 控制区，写错要 rmmod/insmod 才能恢复。\n"
+            f"  确认要写就加 -f，例如：yuancli -f write 0x{addr:06x} {hex(value)}")
+    old = bar.read32(addr)
+    bar.write32(addr, value)
+    back = bar.read32(addr)
+    print(f"0x{addr:06x}  {hexs(old)} -> {hexs(value)}  回读 {hexs(back)}  {reg_name(addr)}")
+    if back != (value & 0xFFFFFFFF) and old != back:
+        print("  注意：回读值和写入值不同，可能是只读位或自清零寄存器")
+
+
+def cmd_dump(bar, start, length):
+    end = min(start + length, bar.map_len)
+    addr = start - (start % 16)
+    while addr < end:
+        cells = []
+        for off in range(0, 16, 4):
+            a = addr + off
+            cells.append(f"{bar.read32(a):08x}" if a + 4 <= bar.map_len else "--------")
+        print(f"0x{addr:06x}  {' '.join(cells)}  [{region_of(addr)}]")
+        addr += 16
+
+
+def cmd_scan(bar, start, length):
+    end = min(start + length, bar.map_len)
+    hits = 0
+    for addr in range(start - start % 4, end, 4):
+        v = bar.read32(addr)
+        if v in (0, SENTINEL) or v == stub_echo(addr):
+            continue
+        print(f"0x{addr:06x}  {hexs(v)}  {reg_name(addr) or '[' + region_of(addr) + ']'}")
+        hits += 1
+    print(f"--- {hits} 个有效寄存器（已跳过 0 / 0xdeadbeef / 占位回显）")
+
+
+def cmd_watch(bar, addr, interval, count):
+    last = None
+    n = 0
+    try:
+        while count <= 0 or n < count:
+            v = bar.read32(addr)
+            if v != last:
+                print(f"{time.strftime('%H:%M:%S')}  0x{addr:06x}  {hexs(v)}  {reg_name(addr)}")
+                last = v
+            n += 1
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        pass
+
+
+def cmd_decode(bar, addr):
+    v = bar.read32(addr)
+    print(f"0x{addr:06x}  {hexs(v)}  {reg_name(addr) or region_of(addr)}")
+    if v == SENTINEL:
+        print("  该地址没有寄存器（SCFG 的 default 分支返回 0xdeadbeef）")
+        return
+    for bit in range(32):
+        if (v >> bit) & 1:
+            print(f"    bit {bit:2d} = 1")
+    for lo, hi, label in fields_of(addr):
+        val = (v >> lo) & ((1 << (hi - lo + 1)) - 1)
+        print(f"    [{hi}:{lo}] {label} = {val}（0x{val:x}）")
+
+
+def fields_of(addr):
+    if addr == 0x02C:
+        return [(28, 31, "速率 3=100G"), (24, 27, "端口数"), (22, 23, "接口类型 0=光纤"),
+                (20, 21, "板型"), (16, 19, "硬件版本")]
+    if addr == 0x1500:      # QDMA PF0 QCONF
+        return [(16, 31, "队列基址 QBASE"), (0, 15, "队列数 NUMQ")]
+    if addr == 0x1BC:
+        return [(0, 3, "port0-3 link up")]
+    if addr == 0x1B8:
+        return [(0, 3, "port0-3 local fault"), (4, 7, "port0-3 remote fault")]
+    return []
+
+
+def cmd_counters(bar, as_json):
+    rows = []
+    for label, lo_addr in COUNTERS:
+        lo = bar.read32(lo_addr)
+        hi = bar.read32(lo_addr + 4)
+        rows.append({"name": label, "addr": lo_addr, "low": lo, "high": hi,
+                     "value": (hi << 32) | lo})
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return
+    print(f"{'计数器':<22} {'地址':>10} {'值':>22}")
+    for r in rows:
+        print(f"{r['name']:<22} 0x{r['addr']:06x} {r['value']:>22}")
+
+
+def _driver_loaded():
+    return os.path.isdir("/sys/module/yuannic")
+
+
+def _reload_driver(timeout=30.0):
+    """modprobe yuannic 并等网口出现。返回 (ok, 秒, 网口列表)。"""
+    t0 = time.time()
+    rc = subprocess.run(["modprobe", "yuannic"]).returncode
+    if rc:
+        return False, time.time() - t0, []
+    while time.time() - t0 < timeout:
+        names = sorted(n for n in os.listdir("/sys/class/net") if n.startswith("ens4"))
+        if names:
+            return True, time.time() - t0, names
+        time.sleep(0.5)
+    return True, time.time() - t0, []
+
+
+def cmd_softrst(bar, target, timeout=2.0, force=False, reload=False):
+    """复位整条 RX 通路（BAR2 0x00C 的 bit0 / bit5 / bit9 一起写）。
+
+    C2H 仲裁器 qdma_subsystem_c2h 的 processing[] 只在整包 tlast 或 QDMA 复位时
+    清零；adapter 的整包缓存 / size FIFO 是另一套指针。两者一旦脱节，表现是：
+
+      * 单写 bit0（只复位 QDMA）：adapter 读指针不动，复位后收到的帧整体错位
+        （前一个包的 beat 拼到新包前面），ad0out 落后 MAC0rx；
+      * 单写 bit5 / bit9（只复位 adapter）：processing[] 卡在 1，仲裁器永远只
+        授予该口，两个 PF 的 C2H 一起停摆。
+
+    所以 2026-12-08 起 RTL 里三者已经 AND 成一个复位组（rx_group_rstn），
+    任意一位都复位整条 RX 通路。代价是 QDMA 队列状态一起失效，必须卸驱动后
+    再执行，复位完重载。实测恢复路径就是 0x221（bit0+5+9）+ 重载驱动，
+    3000/3000 双向零丢包、帧逐字节正确。
+
+    ⚠ 驱动在位时千万不要写 bit0：之后重载会在 onic_probe →
+    qdma_invalidate_fmap_ctxt 里空指针崩溃，probe 卡在 D 状态，rmmod 报
+    Device or resource busy，**只能整机重启**。默认拒绝执行，--force 才放行。
+
+    BAR2 0x00C 是只写寄存器（读回固定 0xDEADBEEF），所以复位是否完成只能看
+    0x010 SHELL_STATUS 的 bit0（QDMA）/ bit5（adapter0）/ bit9（adapter1）。
+    """
+    SHELL_RST, SHELL_STATUS = 0x00C, 0x010
+    GROUP_BITS = (0, 5, 9)
+    mask = sum(1 << b for b in GROUP_BITS)
+
+    if target not in ("all", "0", "1"):
+        raise SystemExit(f"通道只能是 0 / 1 / all：{target}")
+    if target != "all":
+        print(f"注意：通道 {target} 与另一路在同一个复位组里，"
+              "任何一位都会复位整条 RX 通路（见 --help）。")
+
+    if _driver_loaded() and not force:
+        raise SystemExit(
+            "yuannic 正在加载，拒绝复位（会复位 QDMA 子系统，之后重载驱动可能\n"
+            "卡死在 qdma_invalidate_fmap_ctxt，只能整机重启）。\n"
+            "正确流程：\n"
+            "    sudo systemctl stop NetworkManager 2>/dev/null; ip link set ens4f0 down; ip link set ens4f1 down\n"
+            "    sudo rmmod yuannic && sudo yuancli reset --reload && sudo modprobe yuannic")
+
+    before = bar.read32(SHELL_STATUS)
+    print(f"复位整条 RX 通路（写 SHELL_RST 0x{mask:03x} = bit{GROUP_BITS}）"
+          f"  [BAR2 经 {bar.via}]")
+    bar.write32(SHELL_RST, mask)
+
+    t0 = time.time()
+    after = before
+    while time.time() - t0 < timeout:
+        after = bar.read32(SHELL_STATUS)
+        if all((after >> b) & 1 for b in GROUP_BITS):
+            break
+        time.sleep(0.001)
+    elapsed = (time.time() - t0) * 1000
+
+    names = {0: "QDMA 子系统", 5: "adapter0（通道 0 / QSFP1）",
+             9: "adapter1（通道 1 / QSFP0）"}
+    for b in GROUP_BITS:
+        ok = (after >> b) & 1
+        print(f"  {names[b]:<28} SHELL_STATUS bit{b} = {ok}"
+              f"  {'已就绪' if ok else '未就绪（超时）'}")
+    print(f"完成，{elapsed:.1f} ms。SHELL_STATUS: 0x{before:08x} -> 0x{after:08x}")
+
+    if reload:
+        ok, secs, ifs = _reload_driver()
+        if not ok:
+            raise SystemExit("modprobe yuannic 失败：驱动可能已经在 D 状态，检查 dmesg")
+        print(f"已重载驱动（{secs:.1f}s）" + (f"，网口：{' '.join(ifs)}" if ifs else ""))
+    else:
+        print("驱动仍处于卸载状态；重载：sudo modprobe yuannic")
+    print("包计数是累计值，复位后看 0x198 / 0x1A0 是否继续增长即可。")
+    return 0
+
+
+def cmd_status(bar):
+    temp = bar.read32(0x038)
+    link = bar.read32(0x1BC)
+    fault = bar.read32(0x1B8)
+    ver = bar.read32(0x02C)
+    date = bar.read32(0x000)
+    flash = bar.read32(0xF100)
+    engine = bar.read32(0x100000)
+    err = bar.read32(0x278)
+
+    print(f"网卡        : {bar.bdf}")
+    print(f"编译日期    : 0x{date:08x}")
+    print(f"板卡版本    : 0x{ver:08x}")
+    print(f"FPGA 温度   : {temp} 摄氏度")
+    print(f"链路状态    : 0x{link & 0xF:04b}  " +
+          " ".join(f"port{i}={'up' if link >> i & 1 else 'down'}" for i in range(4)))
+    if fault & 0xFF:
+        print(f"链路 fault  : 0x{fault & 0xFF:02x}  "
+              f"local={fault & 0xF:04b} remote={(fault >> 4) & 0xF:04b}")
+    else:
+        print("链路 fault  : 无")
+    print(f"flash 状态  : {hexs(flash)}  {'忙' if flash & 1 else '空闲'}")
+    if engine == stub_echo(0x100000):
+        print(f"加速引擎    : 占位（0x100000 读回 {hexs(engine)}，引擎还没接入）")
+    else:
+        print(f"加速引擎    : {hexs(engine)}")
+    if err:
+        print(f"错误状态    : {hexs(err)}")
+
+
+def cmd_map():
+    print(f"{'起始':<10} {'结束':<10}  {'区域':<8} 说明")
+    for lo, hi, name, desc in REGIONS:
+        print(f"0x{lo:06x}   0x{hi:06x}   {name:<8} {desc}")
+    print("\n读 0xdeadbeef 说明该地址在 SCFG 里没有寄存器；"
+          "0xE000xxxx / 0xD00Nxxxx 是占位从设备的回显。")
+
+
+def cmd_info(bar, as_json):
+    cards = find_cards()
+    info = {
+        "device": DEV,
+        "device_present": os.path.exists(DEV),
+        "module_loaded": os.path.exists("/sys/module/yuannic"),
+        "selected": bar.bdf if bar else None,
+        "pcie5_mode": bool(bar and bar.pcie5),
+        "cards": [{"bdf": c["bdf"], "device": f"0x{c['device']:04x}",
+                   "driver": c["driver"], "bar2": c["bar2"]} for c in cards],
+    }
+    if bar:
+        info["regs"] = {hexs(a, 6): {"name": reg_name(a), "value": hexs(bar.read32(a))}
+                        for a in (0x000, 0x008, 0x010, 0x018, 0x02C, 0x038,
+                                  0x8024, 0xC024, 0x1BC, 0xF100)}
+    if as_json:
+        print(json.dumps(info, indent=2))
+        return
+    print(f"设备节点 : {DEV} {'存在' if info['device_present'] else '不存在'}")
+    print(f"驱动模块 : {'已加载' if info['module_loaded'] else '未加载'}")
+    for c in info["cards"]:
+        sel = "  <- 当前" if bar and c["bdf"] == bar.bdf else ""
+        drv = c["driver"] or "未绑定驱动"
+        print(f"PCI      : {c['bdf']}  device {c['device']}  BAR2 {c['bar2'] // 0x100000} MB  [{drv}]{sel}")
+    if not info["cards"]:
+        print("PCI      : 没找到 Xilinx 卡（0x10ee）")
+    if bar:
+        if bar.pcie5:
+            print("寄存器模式: PCIe5（BAR2 0x0 读到 0x4e540000，偏移需左移 1）")
+        print("常用寄存器：")
+        for a in (0x000, 0x02C, 0x038, 0x1BC, 0x8024, 0xC024, 0xF100):
+            print(f"  0x{a:06x}  {hexs(bar.read32(a))}  {reg_name(a)}")
+
+
+def cmd_regs(bar):
+    for a in sorted(REGS):
+        if a >= 0x8000 and a not in (0x8024, 0xC024, 0xF100):
+            continue
+        print(f"0x{a:06x}  {hexs(bar.read32(a))}  {reg_name(a)}")
+
+
+# ---------------------------------------------------------------------------
+def parse_int(text):
+    """接受 0x8024 / 8024；不带 0x 也按 16 进制（寄存器习惯）。"""
+    t = text.strip()
+    if t.lower().startswith("0x"):
+        return int(t, 16)
+    if re.fullmatch(r"[0-9a-fA-F]+", t):
+        return int(t, 16)
+    raise argparse.ArgumentTypeError(f"不认识的数值：{text}")
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="yuancli",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="YuanNIC-NM100-A 寄存器读写与程序调试工具（经 /dev/yuannic mmap BAR2）",
+        epilog="""示例：
+  yuancli map                         # BAR2 地址映射
+  yuancli status                      # 链路 / 温度 / flash / 引擎 一次看完
+  yuancli read 0x038                  # FPGA 温度
+  yuancli read 0x8000 16              # 连读 CMAC0 配置区
+  yuancli dump 0x000 0x100            # 转储 SCFG 前半段
+  yuancli scan 0x100000 0x100000      # 扫引擎窗口，占位回显会自动跳过
+  yuancli counters                    # 64 位计数器（自动拼高低 32 位）
+  yuancli watch 0x1BC -i 0.5          # 盯链路状态
+  yuancli decode 0x02C                # 按字段解释板卡版本
+""")
+    p.add_argument("-d", "--bdf", help="指定网卡，如 0000:3b:00.0（默认自动选）")
+    p.add_argument("-j", "--json", action="store_true", help="机读输出")
+    p.add_argument("-f", "--force", action="store_true", help="允许写 0x00000-0x0FFFF")
+
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("read", help="读寄存器")
+    r.add_argument("addr", type=parse_int, help="BAR2 内的字节偏移")
+    r.add_argument("count", type=int, nargs="?", default=1, help="连读个数")
+
+    w = sub.add_parser("write", help="写寄存器")
+    w.add_argument("addr", type=parse_int)
+    w.add_argument("value", type=parse_int)
+
+    d = sub.add_parser("dump", help="转储")
+    d.add_argument("start", type=parse_int, nargs="?", default=0)
+    d.add_argument("length", type=parse_int, nargs="?", default=0x100)
+
+    s = sub.add_parser("scan", help="列出非空寄存器")
+    s.add_argument("start", type=parse_int, nargs="?", default=0)
+    s.add_argument("length", type=parse_int, nargs="?", default=0x10000)
+
+    wa = sub.add_parser("watch", help="轮询，只在变化时打印")
+    wa.add_argument("addr", type=parse_int)
+    wa.add_argument("-i", "--interval", type=float, default=1.0)
+    wa.add_argument("-n", "--count", type=int, default=0, help="0 表示一直跑")
+
+    de = sub.add_parser("decode", help="按寄存器表解释字段")
+    de.add_argument("addr", type=parse_int)
+
+    rs = sub.add_parser("reset", help="复位整条 RX 通路（QDMA + 两路 adapter，需先卸驱动）",
+                        formatter_class=argparse.RawDescriptionHelpFormatter,
+                        description="""写 BAR2 0x00C 的 bit0 + bit5 + bit9（0x221），把 QDMA 子系统、
+两个 packet_rx_adapter 一起复位。RTL 里这三位 2026-12-08 起 AND 成一个复位组，
+单独复位任一侧都会让 C2H 仲裁器的包边界和 adapter 的读指针脱节。
+
+什么时候用：CMAC RX 计数在涨（`yuancli read 0x178`）而 adapter 输出计数不动
+（`yuancli read 0x198`），或者两个方向 ping / iperf 单向全丢、收包帧错位。
+实测这是唯一能恢复的组合（3000/3000 双向零丢包）。
+
+⚠ 会复位 QDMA，驱动队列失效，所以必须在驱动卸载状态下执行，之后重载。
+驱动在位时本命令默认拒绝；不带 --reload 时请自己 modprobe。
+不需要驱动也能访问 BAR2（直接 mmap /sys/.../resource2），所以可以先 rmmod 再跑。
+""",
+                        epilog="""示例:
+  sudo yuancli reset --reload      # 卸好驱动后：复位 + 自动 modprobe（最常用）
+  sudo yuancli reset               # 只复位，不重载驱动
+  sudo yuancli reset --force       # 驱动在位也强行复位（危险，见上）
+""")
+    rs.add_argument("channel", nargs="?", default="all",
+                    help="通道 0 / 1 / all（两路已合并成一个复位组，取值为兼容旧用法保留）")
+    rs.add_argument("--reload", action="store_true",
+                    help="复位完成后自动 modprobe yuannic")
+    rs.add_argument("--force", action="store_true",
+                    help="驱动在位时也执行（会导致重载可能卡死，只能整机重启）")
+
+    sub.add_parser("counters", help="打印 64 位计数器")
+    sub.add_parser("status", help="健康检查")
+    sub.add_parser("map", help="BAR2 地址映射表")
+    sub.add_parser("info", help="网卡 / 驱动信息")
+    sub.add_parser("regs", help="常用状态寄存器")
+    return p
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+
+    if args.cmd == "map":
+        cmd_map()
+        return 0
+
+    # info 在没装驱动时也有用：走开卡分支，只报 PCI / 模块状态
+    try:
+        bar = Bar2(args.bdf)
+    except (os.error, OSError) as e:
+        if args.cmd == "info":
+            cmd_info(None, args.json)
+            return 0
+        raise SystemExit(str(e))
+    except SystemExit:
+        if args.cmd == "info":
+            cmd_info(None, args.json)
+            return 0
+        raise
+
+    try:
+        if bar.pcie5:
+            raise SystemExit(
+                f"{bar.bdf} 的 BAR2 0x0 读回 0x4e540000，是 PCIe5 寄存器模式，"
+                "驱动会把偏移左移 1；本工具没实现这种模式的地址换算，拒绝给出可能错位的结果。")
+        if args.cmd == "read":
+            cmd_read(bar, args.addr, args.count, args.json)
+        elif args.cmd == "write":
+            cmd_write(bar, args.addr, args.value, args.force)
+        elif args.cmd == "dump":
+            cmd_dump(bar, args.start, args.length)
+        elif args.cmd == "scan":
+            cmd_scan(bar, args.start, args.length)
+        elif args.cmd == "watch":
+            cmd_watch(bar, args.addr, args.interval, args.count)
+        elif args.cmd == "decode":
+            cmd_decode(bar, args.addr)
+        elif args.cmd == "counters":
+            cmd_counters(bar, args.json)
+        elif args.cmd == "reset":
+            rc = cmd_softrst(bar, args.channel, force=args.force,
+                             reload=args.reload)
+            if rc:
+                return rc
+        elif args.cmd == "status":
+            cmd_status(bar)
+        elif args.cmd == "info":
+            cmd_info(bar, args.json)
+        elif args.cmd == "regs":
+            cmd_regs(bar)
+    finally:
+        bar.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

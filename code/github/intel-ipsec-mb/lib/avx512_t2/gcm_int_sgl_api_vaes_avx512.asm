@@ -1,0 +1,509 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;  Copyright(c) 2025-2026, Intel Corporation All rights reserved.
+;
+;  SPDX-License-Identifier: BSD-3-Clause
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+%define GCM128_MODE
+%include "include/gcm_vaes_avx512.inc"
+
+%include "include/error.inc"
+%include "include/clear_regs.inc"
+%include "include/align_avx512.inc"
+
+mksection .text
+default rel
+
+extern ghash_internal_vaes_avx512
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_enc_finalize_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8       *auth_tag,
+;        u64      auth_tag_len);
+;        Expects NROUNDS value (9, 11, 13) in r10
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_enc_finalize_vaes_avx512,function,internal)
+aes_gcm_enc_finalize_vaes_avx512:
+;; All parameters are passed through registers
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_enc_fin
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_enc_fin
+
+        ;; Check auth_tag != NULL
+        cmp     arg3, 0
+        jz      error_enc_fin
+
+        ;; Check auth_tag_len == 0 or > 16
+        cmp     arg4, 0
+        jz      error_enc_fin
+
+        cmp     arg4, 16
+        ja      error_enc_fin
+%endif
+
+        FUNC_SAVE small_frame
+        GCM_COMPLETE    arg1, arg2, arg3, arg4, multi_call, k1, r13, r11, r12, r10
+%ifdef SAFE_DATA
+        ;; **xmm5, xmm6, xmm11, xmm13, xmm14 and xmm16 may contain sensitive data
+        clear_scratch_zmms_avx512 xmm5, xmm6, xmm11, xmm13, xmm14, xmm16
+%endif
+        FUNC_RESTORE
+align_label
+exit_enc_fin:
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_enc_fin:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check auth_tag != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_AUTH
+
+        ;; Check auth_tag_len == 0 or > 16
+        IMB_ERR_CHECK_ZERO arg4, rax, IMB_ERR_AUTH_TAG_LEN
+
+        IMB_ERR_CHECK_ABOVE arg4, 16, rax, IMB_ERR_AUTH_TAG_LEN
+
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_enc_fin
+%endif
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_dec_finalize_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8       *auth_tag,
+;        u64      auth_tag_len);
+;        Expects NROUNDS value (9, 11, 13) in r10
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_dec_finalize_vaes_avx512,function,internal)
+aes_gcm_dec_finalize_vaes_avx512:
+;; All parameters are passed through registers
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_dec_fin
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_dec_fin
+
+        ;; Check auth_tag != NULL
+        cmp     arg3, 0
+        jz      error_dec_fin
+
+        ;; Check auth_tag_len == 0 or > 16
+        cmp     arg4, 0
+        jz      error_dec_fin
+
+        cmp     arg4, 16
+        ja      error_dec_fin
+%endif
+
+        FUNC_SAVE small_frame
+        GCM_COMPLETE    arg1, arg2, arg3, arg4, multi_call, k1, r13, r11, r12, r10
+
+%ifdef SAFE_DATA
+        ;; **xmm5, xmm6, xmm11, xmm13, xmm14 and xmm16 may contain sensitive data
+        clear_scratch_zmms_avx512 xmm5, xmm6, xmm11, xmm13, xmm14, xmm16
+%endif
+
+        FUNC_RESTORE
+align_label
+exit_dec_fin:
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_dec_fin:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check auth_tag != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_AUTH
+
+        ;; Check auth_tag_len == 0 or > 16
+        IMB_ERR_CHECK_ZERO arg4, rax, IMB_ERR_AUTH_TAG_LEN
+
+        IMB_ERR_CHECK_ABOVE arg4, 16, rax, IMB_ERR_AUTH_TAG_LEN
+
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_dec_fin
+%endif
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_enc_update_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8       *out,
+;        const u8 *in,
+;        u64      msg_len);
+;        Expects NROUNDS value (9, 11, 13) in r10
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_enc_update_vaes_avx512,function,internal)
+aes_gcm_enc_update_vaes_avx512:
+        FUNC_SAVE
+
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Load max len to reg on windows
+        INIT_GCM_MAX_LENGTH
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_update_enc
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_update_enc
+
+        ;; Check if msg_len == 0
+        cmp     arg5, 0
+        jz      error_update_enc
+
+        ;; Check if msg_len > max_len
+        cmp     arg5, GCM_MAX_LENGTH
+        ja      error_update_enc
+
+        ;; Check out != NULL (msg_len != 0)
+        cmp     arg3, 0
+        jz      error_update_enc
+
+        ;; Check in != NULL (msg_len != 0)
+        cmp     arg4, 0
+        jz      error_update_enc
+%endif
+        GCM_ENC_DEC arg1, arg2, arg3, arg4, arg5, ENC, multi_call, '', r10
+%ifdef SAFE_DATA
+        clear_scratch_zmms_avx512 xmm6
+%endif
+
+align_label
+exit_update_enc:
+        FUNC_RESTORE
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_update_enc:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check if plaintext_len == 0
+        cmp     arg5, 0
+        jz      skip_in_out_check_error_update_enc
+
+        ;; Check if msg_len > max_len
+        IMB_ERR_CHECK_ABOVE arg5, GCM_MAX_LENGTH, rax, IMB_ERR_CIPH_LEN
+
+        ;; Check out != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_DST
+
+        ;; Check in != NULL (plaintext_len != 0)
+        IMB_ERR_CHECK_NULL arg4, rax, IMB_ERR_NULL_SRC
+
+align_label
+skip_in_out_check_error_update_enc:
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_update_enc
+%endif
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_dec_update_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8       *out,
+;        const u8 *in,
+;        u64      msg_len);
+;        Expects NROUNDS value (9, 11, 13) in r10
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_dec_update_vaes_avx512,function,internal)
+aes_gcm_dec_update_vaes_avx512:
+        FUNC_SAVE
+
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Load max len to reg on windows
+        INIT_GCM_MAX_LENGTH
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_update_dec
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_update_dec
+
+        ;; Check if msg_len == 0
+        cmp     arg5, 0
+        jz      error_update_dec
+
+        ;; Check if msg_len > max_len
+        cmp     arg5, GCM_MAX_LENGTH
+        ja      error_update_dec
+
+        ;; Check out != NULL (msg_len != 0)
+        cmp     arg3, 0
+        jz      error_update_dec
+
+        ;; Check in != NULL (msg_len != 0)
+        cmp     arg4, 0
+        jz      error_update_dec
+%endif
+
+        GCM_ENC_DEC arg1, arg2, arg3, arg4, arg5, DEC, multi_call, '', r10
+%ifdef SAFE_DATA
+        clear_scratch_zmms_avx512 xmm6
+%endif
+align_label
+exit_update_dec:
+        FUNC_RESTORE
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_update_dec:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check if plaintext_len == 0
+        cmp     arg5, 0
+        jz      skip_in_out_check_error_update_dec
+
+        ;; Check if msg_len > max_len
+        IMB_ERR_CHECK_ABOVE arg5, GCM_MAX_LENGTH, rax, IMB_ERR_CIPH_LEN
+
+        ;; Check out != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_DST
+
+        ;; Check in != NULL (plaintext_len != 0)
+        IMB_ERR_CHECK_NULL arg4, rax, IMB_ERR_NULL_SRC
+
+align_label
+skip_in_out_check_error_update_dec:
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_update_dec
+%endif
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_init_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8       *iv,
+;        const u8 *aad,
+;        u64      aad_len);
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_init_vaes_avx512,function,internal)
+aes_gcm_init_vaes_avx512:
+        FUNC_SAVE small_frame
+
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_init
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_init
+
+        ;; Check IV != NULL
+        cmp     arg3, 0
+        jz      error_init
+
+        ;; Check if aad_len == 0
+        cmp     arg5, 0
+        jz      skip_aad_check_init
+
+        ;; Check aad != NULL (aad_len != 0)
+        cmp     arg4, 0
+        jz      error_init
+
+align_label
+skip_aad_check_init:
+%endif
+        GCM_INIT arg1, arg2, arg3, arg4, arg5, r10, r11, r12, k1, xmm14, xmm2, \
+                zmm1, zmm3, zmm4, zmm5, zmm6, zmm7, zmm8, zmm9, zmm10, zmm11, \
+                zmm12, zmm13, zmm15, zmm16, zmm17, zmm18, zmm19, zmm20, multi_call
+
+align_label
+exit_init:
+
+        FUNC_RESTORE
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_init:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check IV != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_IV
+
+        ;; Check if aad_len == 0
+        cmp     arg5, 0
+        jz      skip_aad_check_error_init
+
+        ;; Check aad != NULL (aad_len != 0)
+        IMB_ERR_CHECK_NULL arg4, rax, IMB_ERR_NULL_AAD
+
+align_label
+skip_aad_check_error_init:
+
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_init
+%endif
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;void   aes_gcm_init_var_iv_vaes_avx512
+;       (const struct gcm_key_data *key_data,
+;        struct gcm_context_data *context_data,
+;        u8        *iv,
+;        const u64 iv_len,
+;        const u8  *aad,
+;        const u64 aad_len);
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+align_function
+MKGLOBAL(aes_gcm_init_var_iv_vaes_avx512,function,internal)
+aes_gcm_init_var_iv_vaes_avx512:
+        FUNC_SAVE small_frame
+
+%ifdef SAFE_PARAM
+        ;; Reset imb_errno
+        IMB_ERR_CHECK_RESET
+
+        ;; Check key_data != NULL
+        cmp     arg1, 0
+        jz      error_init_IV
+
+        ;; Check context_data != NULL
+        cmp     arg2, 0
+        jz      error_init_IV
+
+        ;; Check IV != NULL
+        cmp     arg3, 0
+        jz      error_init_IV
+
+        ;; Check iv_len != 0
+        cmp     arg4, 0
+        jz      error_init_IV
+
+        ;; Check if aad_len == 0
+        cmp     arg6, 0
+        jz      skip_aad_check_init_IV
+
+        ;; Check aad != NULL (aad_len != 0)
+        cmp     arg5, 0
+        jz      error_init_IV
+
+align_label
+skip_aad_check_init_IV:
+%endif
+        GCM_INIT arg1, arg2, arg3, arg5, arg6, r10, r11, r12, k1, xmm14, xmm2, \
+                zmm1, zmm11, zmm3, zmm4, zmm5, zmm6, zmm7, zmm8, zmm9, zmm10, \
+                zmm12, zmm13, zmm15, zmm16, zmm17, zmm18, zmm19, zmm20, multi_call, arg4
+
+        ;; SAFE_DATA covered in FUNC_RESTORE()
+align_label
+exit_init_IV:
+
+        FUNC_RESTORE
+        ret
+
+%ifdef SAFE_PARAM
+align_label
+error_init_IV:
+        ;; Clear reg and imb_errno
+        IMB_ERR_CHECK_START rax
+
+        ;; Check key_data != NULL
+        IMB_ERR_CHECK_NULL arg1, rax, IMB_ERR_NULL_EXP_KEY
+
+        ;; Check context_data != NULL
+        IMB_ERR_CHECK_NULL arg2, rax, IMB_ERR_NULL_CTX
+
+        ;; Check IV != NULL
+        IMB_ERR_CHECK_NULL arg3, rax, IMB_ERR_NULL_IV
+
+        ;; Check iv_len != 0
+        IMB_ERR_CHECK_ZERO arg4, rax, IMB_ERR_IV_LEN
+
+        ;; Check if aad_len == 0
+        cmp     arg6, 0
+        jz      skip_aad_check_error_init_IV
+
+        ;; Check aad != NULL (aad_len != 0)
+        IMB_ERR_CHECK_NULL arg5, rax, IMB_ERR_NULL_AAD
+
+align_label
+skip_aad_check_error_init_IV:
+
+        ;; Set imb_errno
+        IMB_ERR_CHECK_END rax
+        jmp     exit_init_IV
+%endif
+
+mksection stack-noexec

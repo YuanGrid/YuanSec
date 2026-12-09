@@ -24,11 +24,29 @@ vitis_hls.log
 results.xml
 sim_build/
 
-# ---------------------------------------------------------------- DPDK 构建产物
+# ---------------------------------------------------------------- 编译输出
+# 编译一律在源码树外进行，产物统一放 output/
 build/
+output/
 *.o
 *.a
 *.so
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+*.o.ur-safe
+Module.symvers
+modules.order
+.tmp_versions/
+code/ynictrl/build_version.h
+code/ynictrl/ynictrl
+
+# ---------------------------------------------------------------- deploy 生成物
+# 用户包（含编译产物和固件镜像）、打包文件、单次验证的中间结果都不入库
+deploy/YuanNIC_User_Package/
+deploy/YuanNIC_User_Package-*.tgz
+deploy/results/
 
 # ---------------------------------------------------------------- Python
 __pycache__/

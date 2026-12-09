@@ -1,0 +1,1 @@
+localparam [31:0] FPGA_VERSION = 32'h20250210;

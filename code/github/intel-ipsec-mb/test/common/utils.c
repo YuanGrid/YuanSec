@@ -1,0 +1,443 @@
+/*****************************************************************************
+ Copyright (c) 2018-2026, Intel Corporation
+
+ SPDX-License-Identifier: BSD-3-Clause
+*****************************************************************************/
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+#include <assert.h>
+
+#include "utils.h"
+#include <intel-ipsec-mb.h>
+
+/**
+ * If not zero then modules need to limit amount of printed information
+ * (even in debug compilation mode).
+ */
+int quiet_mode = 0;
+
+const unsigned test_num_jobs[] = { 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, IMB_MAX_BURST_SIZE };
+const size_t test_num_jobs_size = DIM(test_num_jobs);
+
+/**
+ * @brief Simplistic memory copy (intentionally not using libc)
+ *
+ * @param dst destination buffer pointer
+ * @param src source buffer pointer
+ * @param length length of the buffer to copy in bytes
+ */
+void
+memory_copy(void *dst, const void *src, size_t length)
+{
+        uint8_t *d = (uint8_t *) dst;
+        const uint8_t *s = (const uint8_t *) src;
+
+        while (length--)
+                *d++ = *s++;
+}
+
+/**
+ * @brief Simplistic memory set (intentionally not using libc)
+ *
+ * @param dst destination buffer pointer
+ * @param val value to set each byte in destination buffer
+ * @param length length of the buffer to copy in bytes
+ */
+void
+memory_set(void *dst, const int val, size_t length)
+{
+        uint8_t *d = (uint8_t *) dst;
+
+        while (length--)
+                *d++ = val;
+}
+
+void *
+test_aligned_alloc(const size_t alignment, const size_t size)
+{
+#ifdef _WIN32
+        return _aligned_malloc(size, alignment);
+#else
+        void *ptr = NULL;
+
+        if (posix_memalign(&ptr, alignment, size) != 0)
+                return NULL;
+        return ptr;
+#endif
+}
+
+void *
+test_aligned_alloc_copy(const size_t alignment, const void *src, const size_t size)
+{
+        void *ptr = test_aligned_alloc(alignment, size == 0 ? 1 : size);
+
+        if (ptr == NULL)
+                return NULL;
+
+        memory_copy(ptr, src, size);
+        return ptr;
+}
+
+void
+test_aligned_free(void *ptr)
+{
+#ifdef _WIN32
+        _aligned_free(ptr);
+#else
+        free(ptr);
+#endif
+}
+
+/**
+ * @brief Dumps fragment of memory in hex and ASCII into `fp`
+ *
+ * @note It is not multithread safe.
+ * @note It works on buffer sizes up to 16,384 bytes.
+ *
+ * @param fp file stream to print into
+ * @param msg optional extra header string message to print
+ * @param p start address of data block to be dumped
+ * @param len size of the data block to dump in bytes
+ * @param start_ptr can be
+ *          - pointer to data being dumped then first column of the dump will
+ *            display addresses
+ *          - NULL pointer then first column will display indexes
+ */
+void
+hexdump_ex(FILE *fp, const char *msg, const void *p, size_t len, const void *start_ptr)
+{
+        static uint8_t hex_buffer[16 * 1024];
+        size_t ofs = 0;
+        const unsigned char *data = hex_buffer;
+        const char *start = (const char *) start_ptr;
+
+        if (p == NULL)
+                return;
+
+        if (len > sizeof(hex_buffer))
+                len = sizeof(hex_buffer);
+
+        /*
+         * Make copy of the buffer and work on it.
+         * This is helping cases where stack area is printed and
+         * libc API's put data on the stack
+         */
+        memory_copy(hex_buffer, p, len);
+
+        if (msg != NULL)
+                fprintf(fp, "%s\n", msg);
+
+        while (ofs < len) {
+                unsigned int i;
+
+                if (start != NULL) {
+                        fprintf(fp, "%p:", &start[ofs]);
+                } else {
+                        fprintf(fp, "%08zx:", ofs);
+                }
+
+                for (i = 0; ((ofs + i) < len) && (i < 16); i++)
+                        fprintf(fp, " %02x", (data[ofs + i] & 0xff));
+
+                for (; i <= 16; i++)
+                        fprintf(fp, " | ");
+
+                for (i = 0; (ofs < len) && (i < 16); i++, ofs++) {
+                        unsigned char c = data[ofs];
+
+                        if (!isprint(c))
+                                c = '.';
+                        fprintf(fp, "%c", c);
+                }
+                fprintf(fp, "\n");
+        }
+}
+
+/**
+ * @brief Simpler version of hexdump_ex() displaying data indexes only
+ *
+ * @param fp file stream to print into
+ * @param msg optional extra header string message to print
+ * @param p start address of data block to be dumped
+ * @param len size of the data block to dump in bytes
+ */
+void
+hexdump(FILE *fp, const char *msg, const void *p, size_t len)
+{
+        hexdump_ex(fp, msg, p, len, NULL);
+}
+
+/**
+ * @brief Parse command line arguments and update arch_support
+ *        and flags accordingly
+ *
+ * @param arg command line argument
+ * @param arch_support table of supported architectures
+ * @param flags MB manager flags to be passed to alloc_mb_mgr()
+ *
+ * @return Operation status
+ * @retval 1 if \a arg was recognised
+ * @retval 0 \a arg wasn't recognised
+ * @retval -1 argument error
+ */
+int
+update_flags_and_archs(const char *arg, uint8_t arch_support[IMB_ARCH_NUM], uint64_t *flags)
+{
+        int match = 1;
+
+        if (arch_support == NULL || flags == NULL || arg == NULL) {
+                fprintf(stderr, "Inputs not passed correctly\n");
+                return -1;
+        }
+        if (strcmp(arg, "--no-avx512") == 0)
+                arch_support[IMB_ARCH_AVX512] = 0;
+        else if (strcmp(arg, "--no-avx10") == 0)
+                arch_support[IMB_ARCH_AVX10] = 0;
+        else if (strcmp(arg, "--no-avx2") == 0)
+                arch_support[IMB_ARCH_AVX2] = 0;
+        else if (strcmp(arg, "--no-sse") == 0)
+                arch_support[IMB_ARCH_SSE] = 0;
+        else if (strcmp(arg, "--shani-on") == 0)
+                *flags &= (~IMB_FLAG_SHANI_OFF);
+        else if (strcmp(arg, "--shani-off") == 0)
+                *flags |= IMB_FLAG_SHANI_OFF;
+        else if (strcmp(arg, "--gfni-on") == 0)
+                *flags &= (~IMB_FLAG_GFNI_OFF);
+        else if (strcmp(arg, "--gfni-off") == 0)
+                *flags |= IMB_FLAG_GFNI_OFF;
+        else
+                match = 0;
+        return match;
+}
+
+/**
+ * @brief fill table of supported architectures
+ *
+ * @param arch_support table of supported architectures
+ * @param flags        IMB_MGR flags, extensions disabled through them are
+ *                     not taken into account when detecting architectures
+ *
+ * @return  Operation status
+ * @retval 0 architectures identified correctly
+ * @retval -1 bad input or issues with alloc_mb_mgr()
+ */
+int
+detect_arch(uint8_t arch_support[IMB_ARCH_NUM], const uint64_t flags)
+{
+        const uint64_t detect_sse = IMB_CPUFLAGS_SSE;
+        const uint64_t detect_avx2 = IMB_CPUFLAGS_AVX2;
+        const uint64_t detect_avx512 = IMB_CPUFLAGS_AVX512;
+        const uint64_t detect_avx10 = IMB_CPUFLAGS_AVX10;
+
+        if (arch_support == NULL) {
+                fprintf(stderr, "Inputs not passed correctly\n");
+                return -1;
+        }
+
+        for (IMB_ARCH arch_id = IMB_ARCH_SSE; arch_id < IMB_ARCH_NUM; arch_id++)
+                arch_support[arch_id] = 1;
+
+        uint64_t features = imb_get_cpu_features();
+
+        /* extensions disabled through the flags are not available to the MB_MGR */
+        if (flags & IMB_FLAG_SHANI_OFF)
+                features &= ~IMB_FEATURE_SHANI;
+
+        if (flags & IMB_FLAG_GFNI_OFF)
+                features &= ~IMB_FEATURE_GFNI;
+
+        if ((features & detect_avx10) != detect_avx10)
+                arch_support[IMB_ARCH_AVX10] = 0;
+
+        if ((features & detect_avx512) != detect_avx512)
+                arch_support[IMB_ARCH_AVX512] = 0;
+
+        if ((features & detect_avx2) != detect_avx2)
+                arch_support[IMB_ARCH_AVX2] = 0;
+
+        if ((features & detect_sse) != detect_sse)
+                arch_support[IMB_ARCH_SSE] = 0;
+
+        if (arch_support[IMB_ARCH_SSE] == 0 && arch_support[IMB_ARCH_AVX2] == 0 &&
+            arch_support[IMB_ARCH_AVX512] == 0 && arch_support[IMB_ARCH_AVX10] == 0) {
+                fprintf(stderr, "No available architecture detected!\n");
+                return -1;
+        }
+
+        return 0;
+}
+
+/**
+ * @brief Print architecture name
+ *
+ * @param features value witch bits set for enabled features
+ * @param arch architecture
+ */
+void
+print_tested_arch(const uint64_t features, const IMB_ARCH arch)
+{
+        static const char *arch_str_tab[IMB_ARCH_NUM] = { "NONE", "SSE", "AVX2", "AVX512",
+                                                          "AVX10" };
+        const char *feat = "";
+
+        switch (arch) {
+        case IMB_ARCH_AVX2:
+        case IMB_ARCH_AVX10:
+                break;
+        case IMB_ARCH_SSE:
+                if (features & IMB_FEATURE_SHANI) {
+                        if ((features & IMB_FEATURE_GFNI))
+                                feat = "-SHANI-GFNI";
+                }
+                break;
+        case IMB_ARCH_AVX512:
+                if ((features & IMB_FEATURE_VAES) && (features & IMB_FEATURE_GFNI) &&
+                    (features & IMB_FEATURE_VPCLMULQDQ))
+                        feat = "-VAES-GFNI-VCLMUL";
+                break;
+        default:
+                printf("Invalid component\n");
+                return;
+        }
+
+        printf("[INFO] [ARCH] using %s interface [%s%s]\n", arch_str_tab[arch], arch_str_tab[arch],
+               feat);
+}
+
+/* =================================================================== */
+/* =================================================================== */
+/* BASIC TEST SUITE PASS/FAIL TRACKER API */
+/* =================================================================== */
+/* =================================================================== */
+
+/**
+ * @brief Start of the test suite
+ *
+ * @param ctx test suite context structure
+ * @param alg_name name of the algorithm being tested
+ */
+void
+test_suite_start(struct test_suite_context *ctx, const char *alg_name)
+{
+        assert(ctx != NULL);
+        assert(alg_name != NULL);
+
+        ctx->alg_name = alg_name;
+        ctx->pass = ctx->fail = 0;
+}
+
+/**
+ * @brief Test result update
+ *
+ * It can be run after each test or after a group of tests.
+ *
+ * @param ctx test suite context structure
+ * @param passed number of tests that passed
+ * @param failed number of tests that failed
+ */
+void
+test_suite_update(struct test_suite_context *ctx, const unsigned passed, const unsigned failed)
+{
+        assert(ctx != NULL);
+
+        ctx->pass += passed;
+        ctx->fail += failed;
+}
+
+/**
+ * @brief Test suite end function
+ *
+ * Checks gathered stats and prints the message on the console
+ *
+ * @param ctx test suite context structure
+ *
+ * @return Operation status
+ * @retval 0 all tests passed
+ * @retval >0 failed tests detected, returning number of fails
+ */
+int
+test_suite_end(struct test_suite_context *ctx)
+{
+        const char *result = "PASS";
+        int ret = 0;
+
+        assert(ctx != NULL);
+
+        if (ctx->fail > 0) {
+                result = "FAIL";
+                ret = (int) ctx->fail;
+        }
+
+        if (ctx->fail == 0 && ctx->pass == 0)
+                result = "NOT_EXECUTED";
+
+        printf("[INFO] [ALGO] %s %s\n", ctx->alg_name, result);
+
+        return ret;
+}
+
+/** Generate random buffer */
+void
+generate_random_buf(uint8_t *buf, const uint32_t length)
+{
+        uint32_t i;
+
+        for (i = 0; i < length; i++)
+                buf[i] = (uint8_t) rand();
+}
+
+/*****************************************************************************
+ ** @description - utility function to dump test buffers$
+ ** $
+ ** @param message [IN] - debug message to print$
+ ** @param ptr [IN] - pointer to beginning of buffer.$
+ ** @param len [IN] - length of buffer.$
+ *****************************************************************************/
+void
+byte_hexdump(const char *message, const uint8_t *ptr, int len)
+{
+        int ctr;
+
+        printf("%s:\n", message);
+        for (ctr = 0; ctr < len; ctr++) {
+                printf("0x%02X ", ptr[ctr] & 0xff);
+                if (!((ctr + 1) % 16))
+                        printf("\n");
+        }
+        printf("\n");
+        printf("\n");
+};
+
+/* Redirect stderr to /dev/null (NUL on Windows); returns fd to restore later.
+ * Returns -1 if suppression could not be set up; restore_stderr(-1) is a no-op. */
+int
+suppress_stderr(void)
+{
+        int saved = IMB_DUP(STDERR_FILENO);
+
+        if (saved < 0)
+                return -1;
+
+        int devnull = IMB_OPEN(IMB_DEVNULL, O_WRONLY);
+
+        if (devnull < 0)
+                return saved;
+
+        IMB_DUP2(devnull, STDERR_FILENO);
+        IMB_CLOSE(devnull);
+        return saved;
+}
+
+/* Restore stderr from a previously saved fd. */
+void
+restore_stderr(int saved)
+{
+        if (saved < 0)
+                return;
+        IMB_DUP2(saved, STDERR_FILENO);
+        IMB_CLOSE(saved);
+}

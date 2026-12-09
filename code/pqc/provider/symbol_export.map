@@ -1,0 +1,5 @@
+/* yuanpqc.so 只导出 provider 入口，其余符号都隐藏 */
+{
+    global: OSSL_provider_init;
+    local: *;
+};
