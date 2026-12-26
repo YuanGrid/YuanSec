@@ -3,7 +3,7 @@
 English | [简体中文](README.md)
 
 <p align="center">
-  <img src="docs/logo/YuanSec.png" alt="YuanSec" width="880">
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/logo/YuanSec.png" alt="YuanSec" width="880">
 </p>
 
 <p align="center">
@@ -200,9 +200,9 @@ B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. 
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="200"><br>
   <sub>full-height bracket</sub><br><br>
-  <img src="docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="200"><br>
   <sub>half-height bracket</sub>
 </td>
 </tr>
@@ -224,9 +224,9 @@ The card is half-height, half-length; the bracket is chosen to suit the chassis 
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="docs/image/YuanSec-4X10G-full.png" alt="YuanNIC-NM40-B (full-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-full.png" alt="YuanNIC-NM40-B (full-height bracket)" width="200"><br>
   <sub>full-height bracket</sub><br><br>
-  <img src="docs/image/YuanSec-4X10G-half.png" alt="YuanNIC-NM40-B (half-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-half.png" alt="YuanNIC-NM40-B (half-height bracket)" width="200"><br>
   <sub>half-height bracket</sub>
 </td>
 </tr>
