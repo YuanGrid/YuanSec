@@ -30,15 +30,15 @@ struct kem_params {
 /* 按算法号查参数集；不支持时返回 NULL */
 const struct kem_params *kem_params_for(unsigned int alg);
 
-/* Algorithm 16：ek = ek_bytes，dk = dk_bytes */
-void kem_keygen_internal(const struct kem_params *p, uint8_t *ek, uint8_t *dk,
-                         const uint8_t d[32], const uint8_t z[32]);
+/* Algorithm 16：ek = ek_bytes，dk = dk_bytes。返回 1 成功、0 内存分配失败 */
+int kem_keygen_internal(const struct kem_params *p, uint8_t *ek, uint8_t *dk,
+                        const uint8_t d[32], const uint8_t z[32]);
 /* Algorithm 17：K = 32 字节，c = ct_bytes */
-void kem_encaps_internal(const struct kem_params *p, uint8_t K[32], uint8_t *c,
-                         const uint8_t *ek, const uint8_t m[32]);
+int kem_encaps_internal(const struct kem_params *p, uint8_t K[32], uint8_t *c,
+                        const uint8_t *ek, const uint8_t m[32]);
 /* Algorithm 18：c 必须是 ct_bytes；密文不对时返回隐式拒绝密钥 K̄（常数时间选择） */
-void kem_decaps_internal(const struct kem_params *p, uint8_t K[32],
-                         const uint8_t *dk, const uint8_t *c);
+int kem_decaps_internal(const struct kem_params *p, uint8_t K[32],
+                        const uint8_t *dk, const uint8_t *c);
 
 /* §7.2 封装密钥检查（模数检查）、§7.3 解封密钥检查（哈希检查）；通过返回 1。长度检查由调用方做 */
 int kem_check_encaps_key(const struct kem_params *p, const uint8_t *ek);

@@ -69,7 +69,7 @@ The findings:
 | Network | 2 × 100G QSFP28 (CMAC, RS-FEC) |
 | Host interface | PCIe Gen3 x16, QDMA (2 PFs, 512 queues), about 126 Gbit/s to the host |
 | Base design | AMD OpenNIC shell |
-| Existing features | NIC; in-field flash update (base / active dual images with fallback); PQC offload engine (software side, P1, complete) |
+| Existing features | NIC; in-field flash update (base / active dual images with fallback); PQC / SM offload engine (16 lanes, ML-KEM-512/768/1024, SM4 ECB/CBC/CTR/GCM, SM3, ring DMA); Linux kernel driver, DPDK PMD, OpenSSL provider (yuanpqc) |
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
@@ -90,10 +90,11 @@ code/vivado/YuanNIC-NM100-A/   NM100-A projects (active = release line, boot = b
 code/vivado/YuanNIC-NM40-B/    NM40-B projects (4 x 10G, active / boot as above)
 code/kernel/                   Linux kernel driver yuannic.ko (NIC + /dev/yuannic control device)
 code/ynictrl/                  flash programming / management tool ynictrl
-code/pqc/                      OpenSSL provider yuanpqc + software model of the FPGA engine
+code/pqc/                      OpenSSL provider yuanpqc + software model of the FPGA engine (C reference model)
+code/dpdk/                     DPDK QDMA PMD (net_qdma, AXI-Stream mode)
 code/github/                   unmodified third-party open-source sources
-deploy/                        dependency install, flashing, baseline test and register debug scripts
-docs/                          images and branding (image/, logo/)
+deploy/                        dependency install, flashing, functional test, baseline test and register debug scripts
+docs/                          board manual, register map, flash partition and multiboot docs, images and branding (image/, logo/)
 ```
 
 Third-party sources under `code/github/` are kept unmodified and built out-of-tree; each keeps its own license:
@@ -106,7 +107,7 @@ Third-party sources under `code/github/` are kept unmodified and built out-of-tr
 | `intel-ipsec-mb/` | [intel-ipsec-mb](https://github.com/intel/intel-ipsec-mb) | v3.0.0 | BSD-3-Clause |
 | `cryptography-primitives/` | [cryptography-primitives](https://github.com/intel/cryptography-primitives) | v2.4.0 | Apache-2.0 |
 | `QAT_Engine/` | [QAT_Engine](https://github.com/intel/QAT_Engine) | v2.3.0 | BSD-3-Clause |
-| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44` (ML-KEM vectors only) | NIST software notice |
+| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44` (ML-KEM / ML-DSA vectors) | NIST software notice |
 | `verilator/` | [verilator](https://github.com/verilator/verilator) | v5.046 | LGPL-3.0 / Artistic-2.0 |
 | `dpdk/` | [dpdk](https://github.com/DPDK/dpdk) | 25.11.4 | BSD-3-Clause / LGPL-2.1 |
 
@@ -130,22 +131,23 @@ Scripts under `deploy/`:
 |---|---|
 | `yuansec_install.sh` | dependency install, grouped as `base` / `github` / `kernel` / `test` |
 | `flash_and_init.sh` | flash an image, load the driver and configure the ports |
+| `yuansec_func_test.sh` | functional test (per release): PASS / FAIL list for image, driver, link, traffic, counters, reset, interrupts, TLS handshakes |
 | `yuansec_perf_test.sh` | per-version regression baseline: direct-link throughput, engine latency and throughput, algorithm correctness, symmetric throughput |
 | `yuancli` | BAR2 register debug and maintenance commands such as `reset` |
 | `yuannic_user_build.sh` | build the user package |
 
 ## Technical roadmap
 
-PQC offload proceeds in six stages; P0 and P1 are complete:
+PQC offload proceeds in six stages; P0–P3 are complete and P4 is in progress:
 
 | Stage | Content | Status |
 |---|---|---|
 | P0 Environment and baseline | Tongsuo build; baseline framework (six scenarios: no QAT / AVX-512 / QAT / FPGA and combinations); pure software baseline | Pure software and AVX-512 baselines done; QAT scenario to be confirmed |
 | P1 Software provider | Provider skeleton in `code/pqc/` + software device model, starting with ML-KEM-768 | **Done**: yuanpqc (ML-KEM-512/768/1024) + device model; NIST ACVP vectors, hybrid-group TLS handshakes, and automatic fallback when the device is unavailable all verified |
-| P2 RTL simulation | ML-KEM-768 / ML-DSA-65 engines simulated with NIST ACVP vectors | Not started |
-| P3 Board bring-up | BAR2 `0x100000` register window, driver character device, provider on real hardware | Not started |
-| P4 Performance | Dedicated QDMA queues, async, batching; compared with software and QAT | Not started |
-| P5 Extensions | Other parameter sets, SLH-DSA, DPDK cryptodev, Linux crypto API | Not started |
+| P2 RTL simulation | ML-KEM / ML-DSA engines simulated with NIST ACVP vectors | **Done**: ML-KEM-512/768/1024, SM4 (ECB/CBC/CTR/GCM) and SM3 engine RTL and simulation (NIST ACVP vectors); ML-DSA engine follows in a later release |
+| P3 Board bring-up | BAR2 `0x100000` register window, driver character device, provider on real hardware | **Done**: 16 parallel lanes; ML-KEM / SM4 / SM3 verified on board; provider device backend and automatic fallback verified |
+| P4 Performance | Dedicated QDMA queues, async, batching; compared with software and QAT | In progress: ring DMA integrated into the data path (not yet measured on board); baseline test framework in place |
+| P5 Extensions | Other parameter sets, SLH-DSA, DPDK cryptodev, Linux crypto API | Not started (SM4-CCM / XTS and ML-DSA hardware integration under development) |
 
 One thing from P1 is worth calling out: the provider skeleton and the software device model exist before the RTL does, so the algorithms, interface and fallback logic can all be verified without hardware. By the time P3 brings the card up, the software side is already working.
 

@@ -2,6 +2,7 @@
  * ML-KEM（FIPS 203）：K-PKE 和 ML-KEM 的确定性内部函数
  * Copyright (c) 2026 苏州垣易科技有限公司（YuanGrid）
  */
+#include <stdlib.h>
 #include <string.h>
 #include "device_request.h"
 #include "lattice_encapsulation.h"
@@ -75,13 +76,24 @@ static void inner_product(ring_poly *r, const ring_poly *a, const ring_poly *b, 
 }
 
 /* Algorithm 13：K-PKE.KeyGen(d)，ek_pke = 384k + 32 字节，dk_pke = 384k 字节 */
-static void pke_keygen(const struct kem_params *p, uint8_t *ek, uint8_t *dk, const uint8_t d[32])
+static int pke_keygen(const struct kem_params *p, uint8_t *ek, uint8_t *dk, const uint8_t d[32])
 {
+    /* 模拟器会在 ASYNC job 的 32KB 协程栈上同步调用，数组放堆里（也保证多线程可重入） */
+    const size_t n_poly = (size_t)KEM_MAX_K * KEM_MAX_K + 3 * KEM_MAX_K;
+    ring_poly *mem = malloc(n_poly * sizeof(*mem));
     unsigned int i, k = p->k;
     uint8_t buf[33], g[64];
     const uint8_t *rho = g, *sigma = g + 32;
-    poly_vector a[KEM_MAX_K], s, e, t;
+    poly_vector *a;
+    ring_poly *s, *e, *t;
     uint8_t nonce = 0;
+
+    if (mem == NULL)
+        return 0;
+    a = (poly_vector *)mem;
+    s = mem + KEM_MAX_K * KEM_MAX_K;
+    e = s + KEM_MAX_K;
+    t = e + KEM_MAX_K;
 
     memcpy(buf, d, 32);
     buf[32] = (uint8_t)k;
@@ -106,18 +118,32 @@ static void pke_keygen(const struct kem_params *p, uint8_t *ek, uint8_t *dk, con
     memcpy(ek + 384 * k, rho, 32);
     secure_wipe(buf, sizeof(buf));
     secure_wipe(g, sizeof(g));
-    secure_wipe(s, sizeof(s));
-    secure_wipe(e, sizeof(e));
+    secure_wipe(mem, n_poly * sizeof(*mem));
+    free(mem);
+    return 1;
 }
 
 /* Algorithm 14：K-PKE.Encrypt(ek_pke, m, r)，c = ct_bytes */
-static void pke_encrypt(const struct kem_params *p, uint8_t *c, const uint8_t *ek,
-                        const uint8_t m[32], const uint8_t r[32])
+static int pke_encrypt(const struct kem_params *p, uint8_t *c, const uint8_t *ek,
+                       const uint8_t m[32], const uint8_t r[32])
 {
+    const size_t n_poly = (size_t)KEM_MAX_K * KEM_MAX_K + 4 * KEM_MAX_K + 3;
+    ring_poly *mem = malloc(n_poly * sizeof(*mem));
     unsigned int i, k = p->k;
-    poly_vector at[KEM_MAX_K], t, y, e1, u;
-    ring_poly e2, mu, v;
+    poly_vector *at;
+    ring_poly *t, *y, *e1, *u, *e2, *mu, *v;
     uint8_t nonce = 0;
+
+    if (mem == NULL)
+        return 0;
+    at = (poly_vector *)mem;
+    t = mem + KEM_MAX_K * KEM_MAX_K;
+    y = t + KEM_MAX_K;
+    e1 = y + KEM_MAX_K;
+    u = e1 + KEM_MAX_K;
+    e2 = u + KEM_MAX_K;
+    mu = e2 + 1;
+    v = mu + 1;
 
     for (i = 0; i < k; i++)
         ring_byte_decode(&t[i], ek + 384 * i, 12);
@@ -126,7 +152,7 @@ static void pke_encrypt(const struct kem_params *p, uint8_t *c, const uint8_t *e
         sample_noise(&y[i], r, nonce++, p->eta1);
     for (i = 0; i < k; i++)
         sample_noise(&e1[i], r, nonce++, p->eta2);
-    sample_noise(&e2, r, nonce, p->eta2);
+    sample_noise(e2, r, nonce, p->eta2);
     for (i = 0; i < k; i++)
         ring_ntt(&y[i]);
 
@@ -137,24 +163,23 @@ static void pke_encrypt(const struct kem_params *p, uint8_t *c, const uint8_t *e
         ring_add(&u[i], &u[i], &e1[i]);
     }
     /* μ = Decompress_1(ByteDecode_1(m))；v = NTT⁻¹(t̂ᵀ ∘ ŷ) + e2 + μ */
-    ring_byte_decode(&mu, m, 1);
-    ring_decompress(&mu, 1);
-    inner_product(&v, t, y, k);
-    ring_inverse_ntt(&v);
-    ring_add(&v, &v, &e2);
-    ring_add(&v, &v, &mu);
+    ring_byte_decode(mu, m, 1);
+    ring_decompress(mu, 1);
+    inner_product(v, t, y, k);
+    ring_inverse_ntt(v);
+    ring_add(v, v, e2);
+    ring_add(v, v, mu);
 
     for (i = 0; i < k; i++) {
         ring_compress(&u[i], p->du);
         ring_byte_encode(c + 32 * p->du * i, &u[i], p->du);
     }
-    ring_compress(&v, p->dv);
-    ring_byte_encode(c + 32 * p->du * k, &v, p->dv);
+    ring_compress(v, p->dv);
+    ring_byte_encode(c + 32 * p->du * k, v, p->dv);
 
-    secure_wipe(y, sizeof(y));
-    secure_wipe(e1, sizeof(e1));
-    secure_wipe(&e2, sizeof(e2));
-    secure_wipe(&mu, sizeof(mu));
+    secure_wipe(mem, n_poly * sizeof(*mem));
+    free(mem);
+    return 1;
 }
 
 /* Algorithm 15：K-PKE.Decrypt(dk_pke, c)，m = 32 字节 */
@@ -184,41 +209,47 @@ static void pke_decrypt(const struct kem_params *p, uint8_t m[32], const uint8_t
     secure_wipe(&w, sizeof(w));
 }
 
-void kem_keygen_internal(const struct kem_params *p, uint8_t *ek, uint8_t *dk,
-                         const uint8_t d[32], const uint8_t z[32])
+int kem_keygen_internal(const struct kem_params *p, uint8_t *ek, uint8_t *dk,
+                        const uint8_t d[32], const uint8_t z[32])
 {
     size_t pke = 384 * p->k;
 
     /* dk = dk_pke ‖ ek ‖ H(ek) ‖ z */
-    pke_keygen(p, ek, dk, d);
+    if (!pke_keygen(p, ek, dk, d))
+        return 0;
     memcpy(dk + pke, ek, p->ek_bytes);
     sha3_256(dk + pke + p->ek_bytes, ek, p->ek_bytes);
     memcpy(dk + pke + p->ek_bytes + 32, z, 32);
+    return 1;
 }
 
-void kem_encaps_internal(const struct kem_params *p, uint8_t K[32], uint8_t *c,
-                         const uint8_t *ek, const uint8_t m[32])
+int kem_encaps_internal(const struct kem_params *p, uint8_t K[32], uint8_t *c,
+                        const uint8_t *ek, const uint8_t m[32])
 {
     uint8_t buf[64], g[64];
+    int ok;
 
     /* (K, r) = G(m ‖ H(ek)) */
     memcpy(buf, m, 32);
     sha3_256(buf + 32, ek, p->ek_bytes);
     sha3_512(g, buf, sizeof(buf));
-    pke_encrypt(p, c, ek, m, g + 32);
-    memcpy(K, g, 32);
+    ok = pke_encrypt(p, c, ek, m, g + 32);
+    if (ok)
+        memcpy(K, g, 32);
     secure_wipe(buf, sizeof(buf));
     secure_wipe(g, sizeof(g));
+    return ok;
 }
 
-void kem_decaps_internal(const struct kem_params *p, uint8_t K[32],
-                         const uint8_t *dk, const uint8_t *c)
+int kem_decaps_internal(const struct kem_params *p, uint8_t K[32],
+                        const uint8_t *dk, const uint8_t *c)
 {
     size_t pke = 384 * p->k, i;
     const uint8_t *ek = dk + pke, *h = ek + p->ek_bytes, *z = h + 32;
     uint8_t buf[64], g[64], reject[32], c2[KEM_MAX_CT_BYTES];
     uint8_t zc[32 + KEM_MAX_CT_BYTES];
     uint8_t diff = 0, mask;
+    int ok;
 
     /* m' = Decrypt(dk_pke, c)；(K', r') = G(m' ‖ h)；K̄ = J(z ‖ c) */
     pke_decrypt(p, buf, dk, c);
@@ -229,17 +260,20 @@ void kem_decaps_internal(const struct kem_params *p, uint8_t K[32],
     shake256(reject, 32, zc, 32 + p->ct_bytes);
 
     /* c' = Encrypt(ek_pke, m', r')；c ≠ c' 时取 K̄（常数时间比较和选择） */
-    pke_encrypt(p, c2, ek, buf, g + 32);
-    for (i = 0; i < p->ct_bytes; i++)
-        diff |= c[i] ^ c2[i];
-    mask = (uint8_t)(((uint32_t)diff - 1) >> 8);     /* diff == 0 时全 1 */
-    for (i = 0; i < 32; i++)
-        K[i] = (uint8_t)((g[i] & mask) | (reject[i] & ~mask));
+    ok = pke_encrypt(p, c2, ek, buf, g + 32);
+    if (ok) {
+        for (i = 0; i < p->ct_bytes; i++)
+            diff |= c[i] ^ c2[i];
+        mask = (uint8_t)(((uint32_t)diff - 1) >> 8);     /* diff == 0 时全 1 */
+        for (i = 0; i < 32; i++)
+            K[i] = (uint8_t)((g[i] & mask) | (reject[i] & ~mask));
+    }
 
     secure_wipe(buf, sizeof(buf));
     secure_wipe(g, sizeof(g));
     secure_wipe(reject, sizeof(reject));
     secure_wipe(zc, sizeof(zc));
+    return ok;
 }
 
 int kem_check_vector(const struct kem_params *p, const uint8_t *bytes)

@@ -70,8 +70,18 @@ module qdma_subsystem_c2h #(
   output   reg              [63:0] cpl_fifo_wr_en_cnt,
   output   reg              [63:0] cpl_fifo_rd_en_cnt,  
 
+  // ===== C2H 仲裁器诊断（2026-12-09 加，排查 C2H 停摆）=====
+  // arb_state 是每周期刷新的实时快照（位定义见下面的 ARB_ST_W 拼接和
+  // `yuancli decode 0x328`）：仲裁器的 processing/req/grant/ready、
+  // cpl_fifo 空满、QDMA 两侧 tvalid/tready。
+  output        [31:0] dbg_arb_state,
+  output reg    [63:0] dbg_arb_full_stall,
+  output reg    [63:0] dbg_arb_grant_cnt0,
+  output reg    [63:0] dbg_arb_grant_cnt1,
+
   input                         axis_aclk,
-  input                         axil_aresetn
+  input                         axil_aresetn,
+  input                         dbg_clr
 );
 
   localparam int NUM_ARB = NUM_PHYS_FUNC + 1;  // PF 端口 + 引擎端口
@@ -377,5 +387,60 @@ module qdma_subsystem_c2h #(
       end
     end
   end
+
+  // ===== C2H 仲裁器诊断计数器（2026-12-09）=====
+  // dbg_arb_state 是实时快照（不做跨时钟处理）：软件读 BAR2 时看到的就是当前值。
+  //   高 → 低  ：{cpl_fifo_full, cpl_fifo_empty,
+  //              m_axis_qdma_c2h_tready, m_axis_qdma_c2h_tvalid,
+  //              m_axis_qdma_cpl_tready, m_axis_qdma_cpl_tvalid, arb_ready,
+  //              arb_grant[NUM_ARB], arb_req[NUM_ARB], processing[NUM_ARB],
+  //              axis_c2h_tvalid, s_axis_c2h_tvalid[NUM_PHYS_FUNC]}
+  // cpl_fifo_full 来自 PROG_FULL(1024-5)：一旦常 1，arb_ready 恒 0、所有 grant 冻结，
+  // 正是「包停在 cpl_fifo 之前、QDMA 再也收不到」的形态。
+  localparam int ARB_ST_W = 7 + 3*NUM_ARB + 1 + NUM_PHYS_FUNC;  // 单比特 7 + 三组 NUM_ARB + axis_c2h_tvalid + s_axis_c2h_tvalid[NUM_PHYS_FUNC]
+
+  assign dbg_arb_state = {{(32-ARB_ST_W){1'b0}},
+                          cpl_fifo_full,
+                          cpl_fifo_empty,
+                          m_axis_qdma_c2h_tready,
+                          m_axis_qdma_c2h_tvalid,
+                          m_axis_qdma_cpl_tready,
+                          m_axis_qdma_cpl_tvalid,
+                          arb_ready,
+                          arb_grant,
+                          arb_req,
+                          processing,
+                          axis_c2h_tvalid,
+                          s_axis_c2h_tvalid};
+
+  // 全停：有请求但 ready 一直为低（cpl_fifo 满或 QDMA 不收），按周期累加
+  always @(posedge axis_aclk) begin
+    if (~axil_aresetn || dbg_clr)
+      dbg_arb_full_stall <= 64'd0;
+    else if (|arb_req && ~arb_ready)
+      dbg_arb_full_stall <= dbg_arb_full_stall + 64'd1;
+  end
+
+  // 每个 PF 端口真正握手（tvalid & grant）的拍数。NUM_PHYS_FUNC 可能为 1，
+  // 所以 PF1 的计数在 generate 里按参数裁剪，避免越界选位。
+  always @(posedge axis_aclk) begin
+    if (~axil_aresetn || dbg_clr)
+      dbg_arb_grant_cnt0 <= 64'd0;
+    else if (s_axis_c2h_tvalid[0] && s_axis_c2h_tready[0])
+      dbg_arb_grant_cnt0 <= dbg_arb_grant_cnt0 + 64'd1;
+  end
+
+  generate if (NUM_PHYS_FUNC > 1) begin
+    always @(posedge axis_aclk) begin
+      if (~axil_aresetn || dbg_clr)
+        dbg_arb_grant_cnt1 <= 64'd0;
+      else if (s_axis_c2h_tvalid[1] && s_axis_c2h_tready[1])
+        dbg_arb_grant_cnt1 <= dbg_arb_grant_cnt1 + 64'd1;
+    end
+  end
+  else begin
+    always @(*) dbg_arb_grant_cnt1 = 64'd0;
+  end
+  endgenerate
 
 endmodule: qdma_subsystem_c2h

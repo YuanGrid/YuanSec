@@ -139,8 +139,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	bool flipped = 0;
 	bool debug = 0;
 
-	q->dbg.n_call++;
-
 	for (i = 0; i < priv->num_tx_queues; i++) {
 		if (priv->tx_queue[i]) {
 			onic_tx_clean(priv->tx_queue[i]);
@@ -156,13 +154,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 
 	qdma_unpack_c2h_cmpl(&cmpl, cmpl_ptr);
 	qdma_unpack_c2h_cmpl_stat(&cmpl_stat, cmpl_stat_ptr);
-	q->dbg.pidx = cmpl_ring->next_to_clean;
-	q->dbg.stat_pidx = cmpl_stat.pidx;
-	q->dbg.stat_color = cmpl_stat.color;
-	q->dbg.intr_state = cmpl_stat.intr_state;
-	q->dbg.cmpl_color = cmpl_ring->color;
-	q->dbg.napi_state = test_bit(NAPI_STATE_SCHED, &napi->state);
-	q->dbg.napi_sched = test_bit(NAPI_STATE_SCHED, &napi->state);
 
 	color_stat = cmpl_stat.color;
 	if (debug)
@@ -212,7 +203,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 		u8 *data;
 		skb = napi_alloc_skb(napi, len);
 		if (!skb) {
-			q->dbg.n_skb_fail++;
 			rv = -ENOMEM;
 			break;
 		}
@@ -227,7 +217,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 			netdev_err(q->netdev, "napi_gro_receive, err = %d", rv);
 			break;
 		}
-		q->dbg.n_pkts++;
 		priv->netdev_stats.rx_packets++;
 		priv->netdev_stats.rx_bytes += len;
 		
@@ -310,8 +299,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	 * （busy poll 仍占着）时不使能中断，由占用方继续轮询。
 	 * 以前 skb 分配失败 break 出来时既不 complete 也不使能中断，队列同样会挂死。
 	 */
-	q->dbg.n_exit_ok++;
-	q->dbg.napi_state = test_bit(NAPI_STATE_SCHED, &napi->state);
 	napi_cmpl_rval = napi_complete_done(napi, work);
 	if (debug)
 		netdev_info(q->netdev,
@@ -322,7 +309,6 @@ static int onic_rx_poll(struct napi_struct *napi, int budget)
 	return work;
 
 out_of_budget:
-	q->dbg.n_exit_budget++;
 	/* 告诉硬件已消费到哪里（不使能中断），避免完成环被写满 */
 	onic_set_completion_tail(priv->hw.qdma, qid, cmpl_ring->next_to_clean, 0);
 	if (debug)
@@ -681,7 +667,6 @@ int onic_open_netdev(struct net_device *dev)
 		goto stop_netdev;
 
 	onic_ptp_init(priv);
-	onic_dbg_register(dev);
 	netif_tx_start_all_queues(dev);
 	netif_carrier_on(dev);
 	return 0;
@@ -696,7 +681,6 @@ int onic_stop_netdev(struct net_device *dev)
 	struct onic_private *priv = netdev_priv(dev);
 	int qid;
 
-    onic_dbg_unregister(dev);
     onic_ptp_stop(priv);
 	/* stop sending */
 	netif_carrier_off(dev);
@@ -977,101 +961,4 @@ int onic_ndo_fdb_add(struct ndmsg *ndm, struct nlattr *tb[],
 	*notified = false;
 #endif
 	return ndo_dflt_fdb_add(ndm, tb, dev, addr, vid, flags);
-}
-
-/* ==== 临时调试：/proc/onic_dbg（iperf 挂死排查用，定位后删除） ==== */
-#include <linux/proc_fs.h>
-#include <linux/seq_file.h>
-
-#define ONIC_DBG_MAX_DEV 8
-static struct proc_dir_entry *onic_dbg_pde;
-static struct net_device *onic_dbg_devs[ONIC_DBG_MAX_DEV];
-static DEFINE_SPINLOCK(onic_dbg_lock);
-
-static void onic_dbg_one(struct seq_file *s, struct net_device *dev)
-{
-	struct onic_private *priv = netdev_priv(dev);
-	int qid;
-
-	seq_printf(s, "dev=%s rx_pkts=%llu\n", dev->name,
-		   (unsigned long long)priv->netdev_stats.rx_packets);
-	if (!priv->rx_queue)
-		return;
-	for (qid = 0; qid < priv->num_rx_queues; qid++) {
-		struct onic_rx_queue *q = priv->rx_queue[qid];
-		if (!q)
-			continue;
-		seq_printf(s,
-			"q%02u vec=%d irq=%u poll=%u ok=%u budget=%u skbfail=%u pkts=%u "
-			"desc_nu=%u desc_nc=%u cmpl_nu=%u cmpl_nc=%u "
-			"stat_pidx=%u stat_color=%u intr_state=%u cmpl_color=%u napi_sched=%u\n",
-			qid, q->vector ? q->vector->vid : -1, q->dbg.irq,
-			q->dbg.n_call, q->dbg.n_exit_ok, q->dbg.n_exit_budget,
-			q->dbg.n_skb_fail, q->dbg.n_pkts,
-			q->desc_ring.next_to_use, q->desc_ring.next_to_clean,
-			q->cmpl_ring.next_to_use, q->cmpl_ring.next_to_clean,
-			q->dbg.stat_pidx, q->dbg.stat_color, q->dbg.intr_state,
-			q->dbg.cmpl_color,
-			test_bit(NAPI_STATE_SCHED, &q->napi.state));
-	}
-}
-
-static int onic_dbg_show(struct seq_file *s, void *v)
-{
-	int i;
-
-	for (i = 0; i < ONIC_DBG_MAX_DEV; i++) {
-		struct net_device *dev = READ_ONCE(onic_dbg_devs[i]);
-		if (dev)
-			onic_dbg_one(s, dev);
-	}
-	return 0;
-}
-
-static int onic_dbg_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, onic_dbg_show, NULL);
-}
-
-static const struct proc_ops onic_dbg_ops = {
-	.proc_open = onic_dbg_open,
-	.proc_read = seq_read,
-	.proc_lseek = seq_lseek,
-	.proc_release = single_release,
-};
-
-void onic_dbg_register(struct net_device *dev)
-{
-	int i;
-	unsigned long flags;
-
-	spin_lock_irqsave(&onic_dbg_lock, flags);
-	for (i = 0; i < ONIC_DBG_MAX_DEV; i++) {
-		if (onic_dbg_devs[i] == dev) {
-			spin_unlock_irqrestore(&onic_dbg_lock, flags);
-			return;
-		}
-	}
-	for (i = 0; i < ONIC_DBG_MAX_DEV; i++) {
-		if (!onic_dbg_devs[i]) {
-			WRITE_ONCE(onic_dbg_devs[i], dev);
-			break;
-		}
-	}
-	spin_unlock_irqrestore(&onic_dbg_lock, flags);
-
-	if (!onic_dbg_pde)
-		onic_dbg_pde = proc_create("onic_dbg", 0444, NULL, &onic_dbg_ops);
-}
-
-void onic_dbg_unregister(struct net_device *dev)
-{
-	int i;
-	unsigned long flags;
-
-	spin_lock_irqsave(&onic_dbg_lock, flags);
-	for (i = 0; i < ONIC_DBG_MAX_DEV; i++)
-		if (onic_dbg_devs[i] == dev)
-			WRITE_ONCE(onic_dbg_devs[i], NULL);
-	spin_unlock_irqrestore(&onic_dbg_lock, flags);
 }

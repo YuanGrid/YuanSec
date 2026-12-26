@@ -69,7 +69,7 @@ HTTPS 吞吐（长连接，1 / 4 / 8 核）：AES-128-GCM 16.6 / 62.0 / 124.5 Gb
 | 网口 | 2 × 100G QSFP28（CMAC，RS-FEC） |
 | 主机接口 | PCIe Gen3 x16，QDMA（2 个 PF、512 个队列），主机侧约 126 Gbit/s |
 | 基础设计 | AMD OpenNIC shell |
-| 现有功能 | 网卡；flash 在线升级（base / active 双镜像，出错回退）；PQC 卸载引擎（P1 软件侧已完成） |
+| 现有功能 | 网卡；flash 在线升级（base / active 双镜像，出错回退）；PQC / 国密卸载引擎（16 lane 并行，ML-KEM-512/768/1024、SM4 ECB/CBC/CTR/GCM、SM3、环 DMA）；Linux 内核驱动、DPDK PMD、OpenSSL provider（yuanpqc） |
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
@@ -90,10 +90,11 @@ code/vivado/YuanNIC-NM100-A/   NM100-A 工程（active = release 主线，boot =
 code/vivado/YuanNIC-NM40-B/    NM40-B 工程（4 × 10G，active / boot 同上）
 code/kernel/                   Linux 内核驱动 yuannic.ko（网卡 + 控制字符设备 /dev/yuannic）
 code/ynictrl/                  flash 烧写 / 管理工具 ynictrl
-code/pqc/                      OpenSSL provider yuanpqc + FPGA 引擎的软件设备模拟器
+code/pqc/                      OpenSSL provider yuanpqc + FPGA 引擎的软件设备模拟器（C 参考模型）
+code/dpdk/                     DPDK QDMA PMD（net_qdma，AXI-Stream 模式）
 code/github/                   第三方开源代码原样导入
-deploy/                        依赖安装、烧写、基线测试、寄存器调试脚本
-docs/                          图示与标识（image/、logo/）
+deploy/                        依赖安装、烧写、功能测试、基线测试、寄存器调试脚本
+docs/                          板卡手册、寄存器表、flash 分区与多重引导文档、图示与标识（image/、logo/）
 ```
 
 `code/github/` 下的第三方源码保持上游原样，只做 out-of-tree 编译，各目录保留自己的许可证：
@@ -106,7 +107,7 @@ docs/                          图示与标识（image/、logo/）
 | `intel-ipsec-mb/` | [intel-ipsec-mb](https://github.com/intel/intel-ipsec-mb) | v3.0.0 | BSD-3-Clause |
 | `cryptography-primitives/` | [cryptography-primitives](https://github.com/intel/cryptography-primitives) | v2.4.0 | Apache-2.0 |
 | `QAT_Engine/` | [QAT_Engine](https://github.com/intel/QAT_Engine) | v2.3.0 | BSD-3-Clause |
-| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44`（仅 ML-KEM 测试向量） | NIST 软件声明 |
+| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44`（ML-KEM / ML-DSA 测试向量） | NIST 软件声明 |
 | `verilator/` | [verilator](https://github.com/verilator/verilator) | v5.046 | LGPL-3.0 / Artistic-2.0 |
 | `dpdk/` | [dpdk](https://github.com/DPDK/dpdk) | 25.11.4 | BSD-3-Clause / LGPL-2.1 |
 
@@ -130,22 +131,23 @@ FPGA 工程用 Vivado 2026.2 打开对应的 `.xpr` 直接编译：`code/vivado/
 |---|---|
 | `yuansec_install.sh` | 编译依赖安装，按 `base` / `github` / `kernel` / `test` 分组 |
 | `flash_and_init.sh` | 烧写镜像并完成驱动加载、网口配置 |
+| `yuansec_func_test.sh` | 功能测试（一版一验）：镜像、驱动、链路、收发、计数器、复位、中断、TLS 握手等 PASS / FAIL 清单 |
 | `yuansec_perf_test.sh` | 版本级回归基线：网口直连吞吐、引擎时延与吞吐、算法正确性、对称算法 |
 | `yuancli` | BAR2 寄存器调试与 `reset` 等维护命令 |
 | `yuannic_user_build.sh` | 生成用户包 |
 
 ## 技术路线
 
-PQC 卸载分六个阶段推进，当前 P0 / P1 已完成：
+PQC 卸载分六个阶段推进，当前 P0–P3 已完成，P4 进行中：
 
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | P0 环境与基线 | 铜锁编译；基线测试体系（无 QAT / AVX-512 / QAT / FPGA 六个场景）；纯软件基准 | 纯软件、AVX-512 两个场景已完成；QAT 场景待确认 |
 | P1 软件 provider | `code/pqc/` 的 provider 骨架 + 软件设备模拟器，先做 ML-KEM-768 | **已完成**：yuanpqc（ML-KEM-512/768/1024）+ 模拟器；NIST ACVP 向量、混合组 TLS 握手、设备不可用时自动回退均已验证 |
-| P2 RTL 仿真 | ML-KEM-768 / ML-DSA-65 引擎，用 NIST ACVP 测试向量仿真 | 待开始 |
-| P3 上板联调 | BAR2 `0x100000` 寄存器窗口、驱动字符设备、provider 接硬件 | 待开始 |
-| P4 性能 | QDMA 专用队列、异步、批量；与纯软件、QAT 对比 | 待开始 |
-| P5 扩展 | 其他参数集、SLH-DSA、DPDK cryptodev、内核 crypto API | 待开始 |
+| P2 RTL 仿真 | ML-KEM / ML-DSA 引擎，用 NIST ACVP 测试向量仿真 | **已完成**：ML-KEM-512/768/1024、SM4（ECB/CBC/CTR/GCM）、SM3 引擎 RTL 与仿真（NIST ACVP 向量）；ML-DSA 引擎随后续版本加入 |
+| P3 上板联调 | BAR2 `0x100000` 寄存器窗口、驱动字符设备、provider 接硬件 | **已完成**：16 lane 并行，ML-KEM / SM4 / SM3 上板通过；provider 设备后端与自动回退已验证 |
+| P4 性能 | QDMA 专用队列、异步、批量；与纯软件、QAT 对比 | 进行中：环 DMA 已接入数据面（尚未上板实测）；基准测试体系已建立 |
+| P5 扩展 | 其他参数集、SLH-DSA、DPDK cryptodev、内核 crypto API | 待开始（SM4-CCM / XTS、ML-DSA 硬件接入在研） |
 
 P1 的收获值得单独说一句：provider 骨架和软件模拟器先于 RTL 存在，让算法、接口与回退逻辑在没有硬件的情况下就能被验证。等到 P3 真正上板时，软件这一侧已经是通的。
 

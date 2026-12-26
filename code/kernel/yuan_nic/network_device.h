@@ -47,9 +47,6 @@ int onic_eth_ioctl(struct net_device *netdev, struct ifreq *req, int cmd);
 
 int onic_change_mtu(struct net_device *dev, int mtu);
 
-void onic_dbg_register(struct net_device *dev);
-void onic_dbg_unregister(struct net_device *dev);
-
 void onic_get_stats64(struct net_device *dev, struct rtnl_link_stats64 *stats);
 
 int onic_poll(struct napi_struct *napi, int budget);

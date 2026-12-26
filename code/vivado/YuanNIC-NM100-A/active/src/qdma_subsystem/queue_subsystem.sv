@@ -67,6 +67,14 @@ module qdma_subsystem #(
   input   [16*NUM_PHYS_FUNC-1:0] s_axis_c2h_tuser_dst,
   output     [NUM_PHYS_FUNC-1:0] s_axis_c2h_tready,
 
+  // ===== C2H 诊断计数（2026-12-09 加，排查 C2H 停摆；每 PF 一组，接 system_config）=====
+  output    [7*64*NUM_PHYS_FUNC-1:0] dbg_c2h_fn_cnt,
+  // C2H 仲裁器诊断：状态快照 + 反压/挂死计数 + 每 PF 授权计数
+  output    [31:0] dbg_c2h_arb_state,
+  output    [63:0] dbg_c2h_full_stall,
+  output    [63:0] dbg_c2h_grant_cnt0,
+  output    [63:0] dbg_c2h_grant_cnt1,
+
   // 加速引擎 DMA 通道（qid 256-511）：H2C 分流输出口，C2H 仲裁回送口
   // 引擎主动 DMA 的地址/长度描述符由 S2 的 DMA 核经 QDMA bypass 口发出，这里只是数据面
   output                         m_axis_eng_h2c_tvalid,
@@ -82,6 +90,44 @@ module qdma_subsystem #(
   input                   [15:0] s_axis_eng_c2h_tuser_size,
   input                   [10:0] s_axis_eng_c2h_tuser_qid,
   output                         s_axis_eng_c2h_tready,
+
+  // 加速引擎 QDMA descriptor bypass（S4，2026-12-25）：H2C 读请求 / C2H 写描述符请求。
+  // 字段定义见 PG302 v5.1 Table 71（H2C bypass in）和 Table 73（C2H bypass in csh）以及
+  // queue_wrapper.v；qid 必须落在预留段（qid[8]=1，256..511），func=0 是 PF0。
+  // 综合分支接 qdma_wrapper_inst 的 h2c_byp_in_st_* / c2h_byp_in_st_csh_*；
+  // 非综合分支无 QDMA IP，rdy 恒 0。
+  input                          h2c_byp_in_st_vld,
+  input                   [63:0] h2c_byp_in_st_addr,
+  input                   [15:0] h2c_byp_in_st_len,
+  input                          h2c_byp_in_st_sop,
+  input                          h2c_byp_in_st_eop,
+  input                          h2c_byp_in_st_sdi,
+  input                          h2c_byp_in_st_mrkr_req,
+  input                    [2:0] h2c_byp_in_st_port_id,
+  input                   [10:0] h2c_byp_in_st_qid,
+  input                          h2c_byp_in_st_error,
+  input                    [7:0] h2c_byp_in_st_func,
+  input                   [15:0] h2c_byp_in_st_cidx,
+  input                          h2c_byp_in_st_no_dma,
+  output                         h2c_byp_in_st_rdy,
+
+  input                          c2h_byp_in_st_csh_vld,
+  input                   [63:0] c2h_byp_in_st_csh_addr,
+  input                    [2:0] c2h_byp_in_st_csh_port_id,
+  input                   [10:0] c2h_byp_in_st_csh_qid,
+  input                          c2h_byp_in_st_csh_error,
+  input                    [7:0] c2h_byp_in_st_csh_func,
+  input                    [6:0] c2h_byp_in_st_csh_pfch_tag,
+  output                         c2h_byp_in_st_csh_rdy,
+
+  // 加速引擎完成中断（S1-12）：QDMA user 中断接口（VF0/PF0 的 MSI-X 向量 8）。
+  // usr_irq_in_* 在 axis_aclk（QDMA axi_aclk 250MHz）域，经 queue_wrapper 直接接到 QDMA IP；
+  // 跨时钟和与 QDMA 的握手（vld 保持到 ack/fail）在 shell_top.sv 里做。
+  input                          usr_irq_in_vld,
+  input                   [10:0] usr_irq_in_vec,
+  input                    [7:0] usr_irq_in_fnc,
+  output                         usr_irq_out_ack,
+  output                         usr_irq_out_fail,
 
 `ifdef __synthesis__
   input                   [15:0] pcie_rxp,
@@ -239,21 +285,6 @@ module qdma_subsystem #(
   wire   [3:0] h2c_byp_out_fmt;
   wire         h2c_byp_out_rdy;
 
-  wire         h2c_byp_in_st_vld;
-  wire  [63:0] h2c_byp_in_st_addr;
-  wire  [15:0] h2c_byp_in_st_len;
-  wire         h2c_byp_in_st_eop;
-  wire         h2c_byp_in_st_sop;
-  wire         h2c_byp_in_st_mrkr_req;
-  wire   [2:0] h2c_byp_in_st_port_id;
-  wire         h2c_byp_in_st_sdi;
-  wire  [10:0] h2c_byp_in_st_qid;
-  wire         h2c_byp_in_st_error;
-  wire   [7:0] h2c_byp_in_st_func;
-  wire  [15:0] h2c_byp_in_st_cidx;
-  wire         h2c_byp_in_st_no_dma;
-  wire         h2c_byp_in_st_rdy;
-
   wire         c2h_byp_out_vld;
   wire [255:0] c2h_byp_out_dsc;
   wire         c2h_byp_out_st_mm;
@@ -266,15 +297,6 @@ module qdma_subsystem #(
   wire   [3:0] c2h_byp_out_fmt;
   wire   [6:0] c2h_byp_out_pfch_tag;
   wire         c2h_byp_out_rdy;
-
-  wire         c2h_byp_in_st_csh_vld;
-  wire  [63:0] c2h_byp_in_st_csh_addr;
-  wire   [2:0] c2h_byp_in_st_csh_port_id;
-  wire  [10:0] c2h_byp_in_st_csh_qid;
-  wire         c2h_byp_in_st_csh_error;
-  wire   [7:0] c2h_byp_in_st_csh_func;
-  wire   [6:0] c2h_byp_in_st_csh_pfch_tag;
-  wire         c2h_byp_in_st_csh_rdy;
 
   wire         axil_aresetn;
 
@@ -301,29 +323,9 @@ module qdma_subsystem #(
     .ODIV2 (pcie_refclk)
   );
 
+  // bypass 输出（QDMA → 队列子系统）本工程未用，只接回 rdy；输入（引擎 → QDMA）由端口引出
   assign h2c_byp_out_rdy            = 1'b1;
-  assign h2c_byp_in_st_vld          = 1'b0;
-  assign h2c_byp_in_st_addr         = 0;
-  assign h2c_byp_in_st_len          = 0;
-  assign h2c_byp_in_st_eop          = 1'b0;
-  assign h2c_byp_in_st_sop          = 1'b0;
-  assign h2c_byp_in_st_mrkr_req     = 1'b0;
-  assign h2c_byp_in_st_port_id      = 0;
-  assign h2c_byp_in_st_sdi          = 1'b0;
-  assign h2c_byp_in_st_qid          = 0;
-  assign h2c_byp_in_st_error        = 1'b0;
-  assign h2c_byp_in_st_func         = 0;
-  assign h2c_byp_in_st_cidx         = 0;
-  assign h2c_byp_in_st_no_dma       = 1'b0;
-
   assign c2h_byp_out_rdy            = 1'b1;
-  assign c2h_byp_in_st_csh_vld      = 1'b0;
-  assign c2h_byp_in_st_csh_addr     = 0;
-  assign c2h_byp_in_st_csh_port_id  = 0;
-  assign c2h_byp_in_st_csh_qid      = 0;
-  assign c2h_byp_in_st_csh_error    = 1'b0;
-  assign c2h_byp_in_st_csh_func     = 0;
-  assign c2h_byp_in_st_csh_pfch_tag = 0;
 
   qdma_subsystem_qdma_wrapper qdma_wrapper_inst (
     .pcie_rxp                        (pcie_rxp),
@@ -461,7 +463,13 @@ module qdma_subsystem #(
   `endif
     
     .statis_cnt_clear_en             (statis_cnt_clear_en),
-    .aresetn                         (powerup_rstn)
+    .aresetn                         (powerup_rstn),
+
+    .usr_irq_in_vld                  (usr_irq_in_vld),
+    .usr_irq_in_vec                  (usr_irq_in_vec),
+    .usr_irq_in_fnc                  (usr_irq_in_fnc),
+    .usr_irq_out_ack                 (usr_irq_out_ack),
+    .usr_irq_out_fail                (usr_irq_out_fail)
   );
 `else // !`ifdef __synthesis__
   initial begin
@@ -523,6 +531,13 @@ module qdma_subsystem #(
   assign m_axis_qdma_cpl_ctrl_err_idx         = axis_qdma_cpl_ctrl_err_idx;
   assign m_axis_qdma_cpl_ctrl_no_wrb_marker   = axis_qdma_cpl_ctrl_no_wrb_marker;
   assign axis_qdma_cpl_tready                 = m_axis_qdma_cpl_tready;
+
+  // 非综合行为模型分支没有 QDMA IP 的 user 中断接口，应答恒 0
+  assign usr_irq_out_ack                      = 1'b0;
+  assign usr_irq_out_fail                     = 1'b0;
+  // bypass 输入口同样无 QDMA IP 应答
+  assign h2c_byp_in_st_rdy                    = 1'b0;
+  assign c2h_byp_in_st_csh_rdy                = 1'b0;
 `endif
 
   generate if (USE_PHYS_FUNC == 0) begin
@@ -821,6 +836,13 @@ module qdma_subsystem #(
       .m_axis_qdma_cpl_ctrl_no_wrb_marker   (axis_qdma_cpl_ctrl_no_wrb_marker),
       .m_axis_qdma_cpl_tready               (axis_qdma_cpl_tready),
 
+      .dbg_arb_state                        (dbg_c2h_arb_state),
+      .dbg_arb_full_stall                   (dbg_c2h_full_stall),
+      .dbg_arb_grant_cnt0                   (dbg_c2h_grant_cnt0),
+      .dbg_arb_grant_cnt1                   (dbg_c2h_grant_cnt1),
+
+      .dbg_clr                              (statis_cnt_clear_en),
+
       .c2h_status_valid                     (c2h_status_valid),
       .c2h_status_bytes                     (c2h_status_bytes),
       .c2h_status_func_id                   (c2h_status_func_id),
@@ -886,7 +908,16 @@ module qdma_subsystem #(
         .m_axis_c2h_tuser_qid  (axis_c2h_tuser_qid[`getvec(11, i)]),
         .m_axis_c2h_tready     (axis_c2h_tready[i]),
         
+        .dbg_in_axis_pkt        (dbg_c2h_fn_cnt[i*448 +   0 +: 64]),
+        .dbg_buf_out_pkt        (dbg_c2h_fn_cnt[i*448 +  64 +: 64]),
+        .dbg_qid_wr_cnt         (dbg_c2h_fn_cnt[i*448 + 128 +: 64]),
+        .dbg_qid_rd_cnt         (dbg_c2h_fn_cnt[i*448 + 192 +: 64]),
+        .dbg_qid_empty_stall    (dbg_c2h_fn_cnt[i*448 + 256 +: 64]),
+        .dbg_buf_empty_qid_left (dbg_c2h_fn_cnt[i*448 + 320 +: 64]),
+        .dbg_qid_fifo_ovf       (dbg_c2h_fn_cnt[i*448 + 384 +: 64]),
+
         .arp_icmp_qid          (arp_icmp_qid[`getvec(11, i)]),
+        .dbg_clr               (statis_cnt_clear_en),
         .axil_aclk             (axil_aclk),
         .axis_aclk             (axis_aclk),
         .axil_aresetn          (axil_aresetn)

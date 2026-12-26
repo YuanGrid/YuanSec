@@ -33,7 +33,12 @@ module yuansec_shell #(
   parameter int  TDATA_W         = 512,
   parameter int  TID_W           = 1,
   parameter int  TDEST_W         = 1,
-  parameter int  TUSER_W         = 1  
+  parameter int  TUSER_W         = 1,
+
+  // 环控制器 / doorbell 是否进综合。**2026-12-23 起默认 1**：ring_controller 时序整改后
+  // 单模块 OOC 在 250MHz 下 WNS ≥ 0（无失败端点，LUT 约 2.5 万）；设 0 可以退回占位从设备
+  // （槽位 0 读回 0xD000xxxx），用于隔离环控制器做调试 / 对比编译。
+  parameter int  RING_ENABLE     = 1
 ) (
 
 
@@ -458,6 +463,35 @@ module yuansec_shell #(
   wire[63:0] debug_c2h_drop_sum_cnt;
   wire[63:0] cpl_fifo_wr_en_cnt;
   wire[63:0] cpl_fifo_rd_en_cnt;
+
+  // ===== C2H 逐 PF 诊断计数（2026-12-09）=====
+  // dbg_c2h_fn_cnt 是 6 个 64 位计数 × NUM_PHYS_FUNC，顺序见 queue_function.sv：
+  //   0 in_axis_pkt  1 buf_out_pkt  2 qid_wr  3 qid_rd  4 qid_empty_stall  5 buf_empty_qid_left
+  wire [7*64*NUM_PHYS_FUNC-1:0] dbg_c2h_fn_cnt;
+  // 拆成每 PF 的具名信号，避免 system_config 依赖 NUM_PHYS_FUNC
+  wire [63:0] dbg_fn0_in_axis_pkt     = dbg_c2h_fn_cnt[0*448 +   0 +: 64];
+  wire [63:0] dbg_fn0_buf_out_pkt     = dbg_c2h_fn_cnt[0*448 +  64 +: 64];
+  wire [63:0] dbg_fn0_qid_wr_cnt      = dbg_c2h_fn_cnt[0*448 + 128 +: 64];
+  wire [63:0] dbg_fn0_qid_rd_cnt      = dbg_c2h_fn_cnt[0*448 + 192 +: 64];
+  wire [63:0] dbg_fn0_qid_empty_stall = dbg_c2h_fn_cnt[0*448 + 256 +: 64];
+  wire [63:0] dbg_fn0_buf_empty_qid   = dbg_c2h_fn_cnt[0*448 + 320 +: 64];
+  wire [63:0] dbg_fn0_qid_fifo_ovf    = dbg_c2h_fn_cnt[0*448 + 384 +: 64];
+  wire [63:0] dbg_fn1_in_axis_pkt     = dbg_c2h_fn_cnt[1*448 +   0 +: 64];
+  wire [63:0] dbg_fn1_buf_out_pkt     = dbg_c2h_fn_cnt[1*448 +  64 +: 64];
+  wire [63:0] dbg_fn1_qid_wr_cnt      = dbg_c2h_fn_cnt[1*448 + 128 +: 64];
+  wire [63:0] dbg_fn1_qid_rd_cnt      = dbg_c2h_fn_cnt[1*448 + 192 +: 64];
+  wire [63:0] dbg_fn1_qid_empty_stall = dbg_c2h_fn_cnt[1*448 + 256 +: 64];
+  wire [63:0] dbg_fn1_buf_empty_qid   = dbg_c2h_fn_cnt[1*448 + 320 +: 64];
+  wire [63:0] dbg_fn1_qid_fifo_ovf    = dbg_c2h_fn_cnt[1*448 + 384 +: 64];
+  wire [31:0] dbg_c2h_arb_state;
+  wire [63:0] dbg_c2h_full_stall;
+  wire [63:0] dbg_c2h_grant_cnt0;
+  wire [63:0] dbg_c2h_grant_cnt1;
+  // adapter 接收丢包/错包
+  wire [63:0] dbg_rx_pkt_drop0;
+  wire [63:0] dbg_rx_pkt_err0;
+  wire [63:0] dbg_rx_pkt_drop1;
+  wire [63:0] dbg_rx_pkt_err1;
   
 
   // First 4-bit for QDMA subsystem
@@ -518,6 +552,101 @@ module yuansec_shell #(
   wire sys_clk_250;
   wire sys_clk_125;
   wire sys_clk_locked;
+
+  // 环 doorbell（BAR2 0x200000 槽位 → sys_clk_250 域，给 crypto_engine 里的 ring_controller）
+  wire        ring_db_wr;
+  wire  [5:0] ring_db_ring;
+  wire  [9:0] ring_db_word;
+  wire [31:0] ring_db_data;
+  wire        ring_db_bad;
+
+  // 环 DMA（S4，2026-12-25）：crypto_engine（eng_clk = sys_clk_250）↔ ring_dma_cdc ↔
+  // qdma_subsystem（axis_aclk）。下面 eng_* 一组沿用 crypto_engine 的端口名（eng 域），
+  // qdma_* 一组连到 qdma_subsystem 的 bypass / 引擎数据流端口（axis 域），中间的跨域在
+  // ring_dma_cdc 里做（四相请求握手 + 异步 FIFO 数据流）。
+  wire        h2c_byp_in_st_vld;
+  wire        h2c_byp_in_st_rdy;
+  wire [63:0] h2c_byp_in_st_addr;
+  wire [15:0] h2c_byp_in_st_len;
+  wire        h2c_byp_in_st_sop;
+  wire        h2c_byp_in_st_eop;
+  wire        h2c_byp_in_st_sdi;
+  wire        h2c_byp_in_st_mrkr_req;
+  wire  [2:0] h2c_byp_in_st_port_id;
+  wire [10:0] h2c_byp_in_st_qid;
+  wire        h2c_byp_in_st_error;
+  wire  [7:0] h2c_byp_in_st_func;
+  wire [15:0] h2c_byp_in_st_cidx;
+  wire        h2c_byp_in_st_no_dma;
+
+  wire        m_axis_eng_h2c_tvalid;
+  wire [511:0] m_axis_eng_h2c_tdata;
+  wire        m_axis_eng_h2c_tlast;
+  wire [15:0] m_axis_eng_h2c_tuser_size;
+  wire [10:0] m_axis_eng_h2c_tuser_qid;
+  wire        m_axis_eng_h2c_tready;
+
+  wire        c2h_byp_in_st_csh_vld;
+  wire        c2h_byp_in_st_csh_rdy;
+  wire [63:0] c2h_byp_in_st_csh_addr;
+  wire  [2:0] c2h_byp_in_st_csh_port_id;
+  wire [10:0] c2h_byp_in_st_csh_qid;
+  wire        c2h_byp_in_st_csh_error;
+  wire  [7:0] c2h_byp_in_st_csh_func;
+  wire  [6:0] c2h_byp_in_st_csh_pfch_tag;
+
+  wire        s_axis_eng_c2h_tvalid;
+  wire        s_axis_eng_c2h_tready;
+  wire [511:0] s_axis_eng_c2h_tdata;
+  wire        s_axis_eng_c2h_tlast;
+  wire [15:0] s_axis_eng_c2h_tuser_size;
+  wire [10:0] s_axis_eng_c2h_tuser_qid;
+
+  wire        qdma_h2c_byp_in_st_vld;
+  wire        qdma_h2c_byp_in_st_rdy;
+  wire [63:0] qdma_h2c_byp_in_st_addr;
+  wire [15:0] qdma_h2c_byp_in_st_len;
+  wire        qdma_h2c_byp_in_st_sop;
+  wire        qdma_h2c_byp_in_st_eop;
+  wire        qdma_h2c_byp_in_st_sdi;
+  wire        qdma_h2c_byp_in_st_mrkr_req;
+  wire  [2:0] qdma_h2c_byp_in_st_port_id;
+  wire [10:0] qdma_h2c_byp_in_st_qid;
+  wire        qdma_h2c_byp_in_st_error;
+  wire  [7:0] qdma_h2c_byp_in_st_func;
+  wire [15:0] qdma_h2c_byp_in_st_cidx;
+  wire        qdma_h2c_byp_in_st_no_dma;
+
+  wire        qdma_m_axis_eng_h2c_tvalid;
+  wire [511:0] qdma_m_axis_eng_h2c_tdata;
+  wire        qdma_m_axis_eng_h2c_tlast;
+  wire [15:0] qdma_m_axis_eng_h2c_tuser_size;
+  wire [10:0] qdma_m_axis_eng_h2c_tuser_qid;
+  wire        qdma_m_axis_eng_h2c_tready;
+
+  wire        qdma_c2h_byp_in_st_csh_vld;
+  wire        qdma_c2h_byp_in_st_csh_rdy;
+  wire [63:0] qdma_c2h_byp_in_st_csh_addr;
+  wire  [2:0] qdma_c2h_byp_in_st_csh_port_id;
+  wire [10:0] qdma_c2h_byp_in_st_csh_qid;
+  wire        qdma_c2h_byp_in_st_csh_error;
+  wire  [7:0] qdma_c2h_byp_in_st_csh_func;
+  wire  [6:0] qdma_c2h_byp_in_st_csh_pfch_tag;
+
+  wire        qdma_s_axis_eng_c2h_tvalid;
+  wire        qdma_s_axis_eng_c2h_tready;
+  wire [511:0] qdma_s_axis_eng_c2h_tdata;
+  wire        qdma_s_axis_eng_c2h_tlast;
+  wire [15:0] qdma_s_axis_eng_c2h_tuser_size;
+  wire [10:0] qdma_s_axis_eng_c2h_tuser_qid;
+
+  // 加速引擎完成中断 → QDMA user 中断（S1-12，见文件后部 usr_irq 握手状态机）
+  wire        eng_irq;
+  wire        usr_irq_in_vld;
+  wire [10:0] usr_irq_in_vec;
+  wire  [7:0] usr_irq_in_fnc;
+  wire        usr_irq_out_ack;
+  wire        usr_irq_out_fail;
   wire   cmac_tx_clk[0:3];
   assign cmac_tx_clk[0] = cmac0_clk;
   assign cmac_tx_clk[1] = cmac1_clk;
@@ -567,6 +696,12 @@ module yuansec_shell #(
     .debug_c2h_drop_sum_cnt               (debug_c2h_drop_sum_cnt),
 	.cpl_fifo_wr_en_cnt                   (cpl_fifo_wr_en_cnt),
 	.cpl_fifo_rd_en_cnt                   (cpl_fifo_rd_en_cnt),
+
+    .dbg_c2h_fn_cnt                       (dbg_c2h_fn_cnt),
+    .dbg_c2h_arb_state                    (dbg_c2h_arb_state),
+    .dbg_c2h_full_stall                   (dbg_c2h_full_stall),
+    .dbg_c2h_grant_cnt0                   (dbg_c2h_grant_cnt0),
+    .dbg_c2h_grant_cnt1                   (dbg_c2h_grant_cnt1),
     
     .m_axis_h2c_tvalid                    (axis_qdma_h2c_tvalid),
     .m_axis_h2c_tdata                     (axis_qdma_h2c_tdata),
@@ -587,20 +722,52 @@ module yuansec_shell #(
     .s_axis_c2h_tready                    (axis_qdma_c2h_tready),
 
     // 加速引擎 DMA 通道（S1-2）：H2C 分流 / C2H 回送
-    // S2 DMA 核实现前暂时 tie-off：H2C 包直接丢弃，C2H 无数据送入
-    .m_axis_eng_h2c_tvalid                (),
-    .m_axis_eng_h2c_tdata                 (),
-    .m_axis_eng_h2c_tlast                 (),
-    .m_axis_eng_h2c_tuser_size            (),
-    .m_axis_eng_h2c_tuser_qid             (),
-    .m_axis_eng_h2c_tready                (1'b0),
+    // 2026-12-25 起经 ring_dma_cdc 接到 crypto_engine 里的 ring_dma_adapter（axis_aclk 域）
+    .m_axis_eng_h2c_tvalid                (qdma_m_axis_eng_h2c_tvalid),
+    .m_axis_eng_h2c_tdata                 (qdma_m_axis_eng_h2c_tdata),
+    .m_axis_eng_h2c_tlast                 (qdma_m_axis_eng_h2c_tlast),
+    .m_axis_eng_h2c_tuser_size            (qdma_m_axis_eng_h2c_tuser_size),
+    .m_axis_eng_h2c_tuser_qid             (qdma_m_axis_eng_h2c_tuser_qid),
+    .m_axis_eng_h2c_tready                (qdma_m_axis_eng_h2c_tready),
 
-    .s_axis_eng_c2h_tvalid                (1'b0),
-    .s_axis_eng_c2h_tdata                 (512'b0),
-    .s_axis_eng_c2h_tlast                 (1'b0),
-    .s_axis_eng_c2h_tuser_size            (16'b0),
-    .s_axis_eng_c2h_tuser_qid             (11'b0),
-    .s_axis_eng_c2h_tready                (),
+    .s_axis_eng_c2h_tvalid                (qdma_s_axis_eng_c2h_tvalid),
+    .s_axis_eng_c2h_tdata                 (qdma_s_axis_eng_c2h_tdata),
+    .s_axis_eng_c2h_tlast                 (qdma_s_axis_eng_c2h_tlast),
+    .s_axis_eng_c2h_tuser_size            (qdma_s_axis_eng_c2h_tuser_size),
+    .s_axis_eng_c2h_tuser_qid             (qdma_s_axis_eng_c2h_tuser_qid),
+    .s_axis_eng_c2h_tready                (qdma_s_axis_eng_c2h_tready),
+
+    // 加速引擎 QDMA descriptor bypass（S4）：H2C 读请求 / C2H 写描述符
+    .h2c_byp_in_st_vld                    (qdma_h2c_byp_in_st_vld),
+    .h2c_byp_in_st_addr                   (qdma_h2c_byp_in_st_addr),
+    .h2c_byp_in_st_len                    (qdma_h2c_byp_in_st_len),
+    .h2c_byp_in_st_sop                    (qdma_h2c_byp_in_st_sop),
+    .h2c_byp_in_st_eop                    (qdma_h2c_byp_in_st_eop),
+    .h2c_byp_in_st_sdi                    (qdma_h2c_byp_in_st_sdi),
+    .h2c_byp_in_st_mrkr_req               (qdma_h2c_byp_in_st_mrkr_req),
+    .h2c_byp_in_st_port_id                (qdma_h2c_byp_in_st_port_id),
+    .h2c_byp_in_st_qid                    (qdma_h2c_byp_in_st_qid),
+    .h2c_byp_in_st_error                  (qdma_h2c_byp_in_st_error),
+    .h2c_byp_in_st_func                   (qdma_h2c_byp_in_st_func),
+    .h2c_byp_in_st_cidx                   (qdma_h2c_byp_in_st_cidx),
+    .h2c_byp_in_st_no_dma                 (qdma_h2c_byp_in_st_no_dma),
+    .h2c_byp_in_st_rdy                    (qdma_h2c_byp_in_st_rdy),
+
+    .c2h_byp_in_st_csh_vld                (qdma_c2h_byp_in_st_csh_vld),
+    .c2h_byp_in_st_csh_addr               (qdma_c2h_byp_in_st_csh_addr),
+    .c2h_byp_in_st_csh_port_id            (qdma_c2h_byp_in_st_csh_port_id),
+    .c2h_byp_in_st_csh_qid                (qdma_c2h_byp_in_st_csh_qid),
+    .c2h_byp_in_st_csh_error              (qdma_c2h_byp_in_st_csh_error),
+    .c2h_byp_in_st_csh_func               (qdma_c2h_byp_in_st_csh_func),
+    .c2h_byp_in_st_csh_pfch_tag           (qdma_c2h_byp_in_st_csh_pfch_tag),
+    .c2h_byp_in_st_csh_rdy                (qdma_c2h_byp_in_st_csh_rdy),
+
+    // 加速引擎完成中断（S1-12）：QDMA user 中断接口透传
+    .usr_irq_in_vld                       (usr_irq_in_vld),
+    .usr_irq_in_vec                       (usr_irq_in_vec),
+    .usr_irq_in_fnc                       (usr_irq_in_fnc),
+    .usr_irq_out_ack                      (usr_irq_out_ack),
+    .usr_irq_out_fail                     (usr_irq_out_fail),
 
     .pcie_rxp                             (pcie_rxp),
     .pcie_rxn                             (pcie_rxn),
@@ -1109,6 +1276,12 @@ packet_rx_adapter_top  packet_rx_adapter_top_inst(
 
 	
     
+    .dbg_rx_pkt_drop0     (dbg_rx_pkt_drop0),
+    .dbg_rx_pkt_err0      (dbg_rx_pkt_err0),
+    .dbg_rx_pkt_drop1     (dbg_rx_pkt_drop1),
+    .dbg_rx_pkt_err1      (dbg_rx_pkt_err1),
+    .dbg_clr              (statis_cnt_clear_en),
+
     .mod_rstn             (adap_rstn[0]),
     .mod_rst_done         (adap_rst_done[0]),
     .mod_rst_done1        (adap_rst_done[1]),
@@ -1141,7 +1314,9 @@ packet_rx_adapter_top  packet_rx_adapter_top_inst(
   // 引擎时钟不在时寄存器访问超时应答（读 0xE0E0DEAD），不会挂死 PCIe。
   // box0 这条 AXI-Lite 没有 wstrb（crossbar 侧固定全字节），主机对引擎只能整 32 位字写。
   // ---------------------------------------------------------------------------
-  crypto_engine crypto_engine_inst (
+  crypto_engine #(
+    .RING_ENABLE (RING_ENABLE)
+  ) crypto_engine_inst (
     .s_axil_awvalid (axil_box0_awvalid),
     .s_axil_awaddr  (axil_box0_awaddr),
     .s_axil_awready (axil_box0_awready),
@@ -1166,12 +1341,386 @@ packet_rx_adapter_top  packet_rx_adapter_top_inst(
     .eng_clk        (sys_clk_250),
     .eng_clk_locked (sys_clk_locked),
 
-    .irq            ()
+    .irq            (eng_irq),
+
+    // 环 doorbell（BAR2 0x200000 槽位，已在 sys_clk_250 域）
+    .db_wr          (ring_db_wr),
+    .db_ring        (ring_db_ring),
+    .db_word        (ring_db_word),
+    .db_data        (ring_db_data),
+    .db_bad         (ring_db_bad),
+
+    // 环 DMA（S4，2026-12-25）：crypto_engine 内部 ring_controller → ring_dma_adapter，
+    // 对外是 QDMA descriptor bypass + 两路引擎 AXIS 数据流（eng_clk 域，本文件里同名 wire），
+    // 经下面的 ring_dma_cdc 跨到 axis_aclk 接 qdma_subsystem。
+    .h2c_byp_in_st_vld     (h2c_byp_in_st_vld),
+    .h2c_byp_in_st_rdy     (h2c_byp_in_st_rdy),
+    .h2c_byp_in_st_addr    (h2c_byp_in_st_addr),
+    .h2c_byp_in_st_len     (h2c_byp_in_st_len),
+    .h2c_byp_in_st_sop     (h2c_byp_in_st_sop),
+    .h2c_byp_in_st_eop     (h2c_byp_in_st_eop),
+    .h2c_byp_in_st_sdi     (h2c_byp_in_st_sdi),
+    .h2c_byp_in_st_mrkr_req(h2c_byp_in_st_mrkr_req),
+    .h2c_byp_in_st_port_id (h2c_byp_in_st_port_id),
+    .h2c_byp_in_st_qid     (h2c_byp_in_st_qid),
+    .h2c_byp_in_st_error   (h2c_byp_in_st_error),
+    .h2c_byp_in_st_func    (h2c_byp_in_st_func),
+    .h2c_byp_in_st_cidx    (h2c_byp_in_st_cidx),
+    .h2c_byp_in_st_no_dma  (h2c_byp_in_st_no_dma),
+
+    .m_axis_eng_h2c_tvalid    (m_axis_eng_h2c_tvalid),
+    .m_axis_eng_h2c_tdata     (m_axis_eng_h2c_tdata),
+    .m_axis_eng_h2c_tlast     (m_axis_eng_h2c_tlast),
+    .m_axis_eng_h2c_tuser_size(m_axis_eng_h2c_tuser_size),
+    .m_axis_eng_h2c_tuser_qid (m_axis_eng_h2c_tuser_qid),
+    .m_axis_eng_h2c_tready    (m_axis_eng_h2c_tready),
+
+    .c2h_byp_in_st_csh_vld     (c2h_byp_in_st_csh_vld),
+    .c2h_byp_in_st_csh_rdy     (c2h_byp_in_st_csh_rdy),
+    .c2h_byp_in_st_csh_addr    (c2h_byp_in_st_csh_addr),
+    .c2h_byp_in_st_csh_port_id (c2h_byp_in_st_csh_port_id),
+    .c2h_byp_in_st_csh_qid     (c2h_byp_in_st_csh_qid),
+    .c2h_byp_in_st_csh_error   (c2h_byp_in_st_csh_error),
+    .c2h_byp_in_st_csh_func    (c2h_byp_in_st_csh_func),
+    .c2h_byp_in_st_csh_pfch_tag(c2h_byp_in_st_csh_pfch_tag),
+
+    .s_axis_eng_c2h_tvalid    (s_axis_eng_c2h_tvalid),
+    .s_axis_eng_c2h_tready    (s_axis_eng_c2h_tready),
+    .s_axis_eng_c2h_tdata     (s_axis_eng_c2h_tdata),
+    .s_axis_eng_c2h_tlast     (s_axis_eng_c2h_tlast),
+    .s_axis_eng_c2h_tuser_size(s_axis_eng_c2h_tuser_size),
+    .s_axis_eng_c2h_tuser_qid (s_axis_eng_c2h_tuser_qid)
   );
+
+  // ---------------------------------------------------------------------------
+  // 环 DMA 跨时钟：eng_clk（sys_clk_250）⇄ axis_aclk（QDMA 250MHz，异步）
+  // 见 crypto_engine/ring_dma_cdc.sv。复位用 powerup_rstn（内部两域各自两级同步释放）。
+  // ---------------------------------------------------------------------------
+  ring_dma_cdc ring_dma_cdc_inst (
+    .eng_clk                       (sys_clk_250),
+    .axis_clk                      (axis_aclk),
+    .rst_n                         (powerup_rstn),
+
+    .e_h2c_byp_in_st_vld           (h2c_byp_in_st_vld),
+    .e_h2c_byp_in_st_rdy           (h2c_byp_in_st_rdy),
+    .e_h2c_byp_in_st_addr          (h2c_byp_in_st_addr),
+    .e_h2c_byp_in_st_len           (h2c_byp_in_st_len),
+    .e_h2c_byp_in_st_sop           (h2c_byp_in_st_sop),
+    .e_h2c_byp_in_st_eop           (h2c_byp_in_st_eop),
+    .e_h2c_byp_in_st_sdi           (h2c_byp_in_st_sdi),
+    .e_h2c_byp_in_st_mrkr_req      (h2c_byp_in_st_mrkr_req),
+    .e_h2c_byp_in_st_port_id       (h2c_byp_in_st_port_id),
+    .e_h2c_byp_in_st_qid           (h2c_byp_in_st_qid),
+    .e_h2c_byp_in_st_error         (h2c_byp_in_st_error),
+    .e_h2c_byp_in_st_func          (h2c_byp_in_st_func),
+    .e_h2c_byp_in_st_cidx          (h2c_byp_in_st_cidx),
+    .e_h2c_byp_in_st_no_dma        (h2c_byp_in_st_no_dma),
+
+    .e_m_axis_eng_h2c_tready       (m_axis_eng_h2c_tready),
+    .e_m_axis_eng_h2c_tvalid       (m_axis_eng_h2c_tvalid),
+    .e_m_axis_eng_h2c_tdata        (m_axis_eng_h2c_tdata),
+    .e_m_axis_eng_h2c_tlast        (m_axis_eng_h2c_tlast),
+    .e_m_axis_eng_h2c_tuser_size   (m_axis_eng_h2c_tuser_size),
+    .e_m_axis_eng_h2c_tuser_qid    (m_axis_eng_h2c_tuser_qid),
+
+    .e_c2h_byp_in_st_csh_vld       (c2h_byp_in_st_csh_vld),
+    .e_c2h_byp_in_st_csh_rdy       (c2h_byp_in_st_csh_rdy),
+    .e_c2h_byp_in_st_csh_addr      (c2h_byp_in_st_csh_addr),
+    .e_c2h_byp_in_st_csh_port_id   (c2h_byp_in_st_csh_port_id),
+    .e_c2h_byp_in_st_csh_qid       (c2h_byp_in_st_csh_qid),
+    .e_c2h_byp_in_st_csh_error     (c2h_byp_in_st_csh_error),
+    .e_c2h_byp_in_st_csh_func      (c2h_byp_in_st_csh_func),
+    .e_c2h_byp_in_st_csh_pfch_tag  (c2h_byp_in_st_csh_pfch_tag),
+
+    .e_s_axis_eng_c2h_tvalid       (s_axis_eng_c2h_tvalid),
+    .e_s_axis_eng_c2h_tready       (s_axis_eng_c2h_tready),
+    .e_s_axis_eng_c2h_tdata        (s_axis_eng_c2h_tdata),
+    .e_s_axis_eng_c2h_tlast        (s_axis_eng_c2h_tlast),
+    .e_s_axis_eng_c2h_tuser_size   (s_axis_eng_c2h_tuser_size),
+    .e_s_axis_eng_c2h_tuser_qid    (s_axis_eng_c2h_tuser_qid),
+
+    .q_h2c_byp_in_st_vld           (qdma_h2c_byp_in_st_vld),
+    .q_h2c_byp_in_st_rdy           (qdma_h2c_byp_in_st_rdy),
+    .q_h2c_byp_in_st_addr          (qdma_h2c_byp_in_st_addr),
+    .q_h2c_byp_in_st_len           (qdma_h2c_byp_in_st_len),
+    .q_h2c_byp_in_st_sop           (qdma_h2c_byp_in_st_sop),
+    .q_h2c_byp_in_st_eop           (qdma_h2c_byp_in_st_eop),
+    .q_h2c_byp_in_st_sdi           (qdma_h2c_byp_in_st_sdi),
+    .q_h2c_byp_in_st_mrkr_req      (qdma_h2c_byp_in_st_mrkr_req),
+    .q_h2c_byp_in_st_port_id       (qdma_h2c_byp_in_st_port_id),
+    .q_h2c_byp_in_st_qid           (qdma_h2c_byp_in_st_qid),
+    .q_h2c_byp_in_st_error         (qdma_h2c_byp_in_st_error),
+    .q_h2c_byp_in_st_func          (qdma_h2c_byp_in_st_func),
+    .q_h2c_byp_in_st_cidx          (qdma_h2c_byp_in_st_cidx),
+    .q_h2c_byp_in_st_no_dma        (qdma_h2c_byp_in_st_no_dma),
+
+    .q_m_axis_eng_h2c_tready       (qdma_m_axis_eng_h2c_tready),
+    .q_m_axis_eng_h2c_tvalid       (qdma_m_axis_eng_h2c_tvalid),
+    .q_m_axis_eng_h2c_tdata        (qdma_m_axis_eng_h2c_tdata),
+    .q_m_axis_eng_h2c_tlast        (qdma_m_axis_eng_h2c_tlast),
+    .q_m_axis_eng_h2c_tuser_size   (qdma_m_axis_eng_h2c_tuser_size),
+    .q_m_axis_eng_h2c_tuser_qid    (qdma_m_axis_eng_h2c_tuser_qid),
+
+    .q_c2h_byp_in_st_csh_vld       (qdma_c2h_byp_in_st_csh_vld),
+    .q_c2h_byp_in_st_csh_rdy       (qdma_c2h_byp_in_st_csh_rdy),
+    .q_c2h_byp_in_st_csh_addr      (qdma_c2h_byp_in_st_csh_addr),
+    .q_c2h_byp_in_st_csh_port_id   (qdma_c2h_byp_in_st_csh_port_id),
+    .q_c2h_byp_in_st_csh_qid       (qdma_c2h_byp_in_st_csh_qid),
+    .q_c2h_byp_in_st_csh_error     (qdma_c2h_byp_in_st_csh_error),
+    .q_c2h_byp_in_st_csh_func      (qdma_c2h_byp_in_st_csh_func),
+    .q_c2h_byp_in_st_csh_pfch_tag  (qdma_c2h_byp_in_st_csh_pfch_tag),
+
+    .q_s_axis_eng_c2h_tvalid       (qdma_s_axis_eng_c2h_tvalid),
+    .q_s_axis_eng_c2h_tready       (qdma_s_axis_eng_c2h_tready),
+    .q_s_axis_eng_c2h_tdata        (qdma_s_axis_eng_c2h_tdata),
+    .q_s_axis_eng_c2h_tlast        (qdma_s_axis_eng_c2h_tlast),
+    .q_s_axis_eng_c2h_tuser_size   (qdma_s_axis_eng_c2h_tuser_size),
+    .q_s_axis_eng_c2h_tuser_qid    (qdma_s_axis_eng_c2h_tuser_qid)
+  );
+
+  // ---------------------------------------------------------------------------
+  // 加速引擎完成中断 → QDMA user 中断（S1-12，PF0 MSI-X 向量 8）
+  //
+  // 信号链：
+  //   crypto_engine.irq（eng_clk = sys_clk_250 域电平：engine_core 的 ctrl_ie & st_done，
+  //     主机写 STATUS bit1、下一次 start 或软复位才会清掉）
+  //   → 本段 CDC（sys_clk_250 ⇄ axis_aclk，xdc 里两个时钟组异步）+ 四相握手
+  //   → qdma_subsystem → QDMA IP 的 usr_irq_in_vld / usr_irq_in_vec=8 / usr_irq_in_fnc=0
+  //
+  // QDMA 协议（PG302 “User Interrupts” / “MSIX Interrupt Options”）：
+  //   usr_irq_in_* 在 axi_aclk（= axis_aclk，250MHz）域；vld 必须保持到 usr_irq_out_ack
+  //   （中断已发出）或 usr_irq_out_fail（未发出即中止，例如 MSI-X 没使能）；收到应答后
+  //   才能发下一次。这里 ack 和 fail 处理相同：撤销 vld、结束本次握手；fail 的那次事件
+  //   直接丢掉（不重发，避免 MSI-X 被屏蔽时反复重试）。
+  //   向量号：PF0 MSI-X 表 10 个向量 = 队列 0..7 + user 8 + error 9，但 QDMA 送中断时只认
+  //   低 3 位（每 function 8 个向量，见下面 ENG_USR_IRQ_VEC 的说明），所以引擎用队列向量 7，
+  //   和 PF0 第 8 条队列共用；usr_irq_in_vec 就是 MSI-X 表下标，fnc = PF0（0）。
+  //
+  // 源端按 irq 上升沿触发一次（不是电平）：握手期间再来上升沿记入 pending，握手结束补发；
+  // 主机没清 STATUS 时 irq 一直为 1 也不会反复触发中断。
+  // 目的端等 ack/fail 时带超时（ENG_USR_IRQ_TMO 拍）：QDMA 万一不应答也只丢这一次事件，
+  // 不会让握手永久卡死、把后面所有完成中断都堵掉（轮询路径仍然正常，只是中断不可用）。
+  // CDC 的两级同步器输出只驱动本段小状态机（不复制、不大扇出，见 timing_closure.md 第 6 条）。
+  // ---------------------------------------------------------------------------
+  localparam [1:0] ENG_IRQ_ST_IDLE = 2'd0;
+  localparam [1:0] ENG_IRQ_ST_REQ  = 2'd1;
+  localparam [1:0] ENG_IRQ_ST_WAIT = 2'd2;
+  localparam [1:0] USR_IRQ_ST_IDLE = 2'd0;
+  localparam [1:0] USR_IRQ_ST_VLD  = 2'd1;
+  localparam [1:0] USR_IRQ_ST_WAIT = 2'd2;
+  // 向量号必须在 0..7：QDMA 每个 function 只支持 8 个中断向量（PG302 “Maximum eight vectors
+  // are allowed per function”），**向量号按 8 取模**后才去查 MSI-X 表——即使 MSI-X 表本身
+  // 配了 10 项（本工程 PF0_MSIX_VECTORS=10）也一样。2026-12-23 上板实测证实：把一条 C2H 队列的
+  // 完成中断向量改成 8，中断落到了 MSI-X 表项 0（队列向量 0）上，表项 8 一次都没收到；
+  // 改成 7 则正确落在表项 7。所以原来的 ENG_USR_IRQ_VEC = 8 永远到不了驱动申请的 user 向量。
+  // 现在改用队列向量 7，和 PF0 的第 8 条队列**共用**这条 MSI-X 线（驱动侧用 IRQF_SHARED，
+  // 见 engine_irq.c）：引擎完成中断本来就只是“可能好了”的通知，共享带来的多余唤醒无害；
+  // 相比把队列减到 7 条（实测 HTTPS PQC 掉 60%）这是代价最小的做法。
+  localparam [10:0] ENG_USR_IRQ_VEC = 11'd7;   // PF0 队列向量 7（与队列 7 共用）
+  localparam  [7:0] ENG_USR_IRQ_FNC = 8'd0;    // PF0
+
+  // ---- 复位：源端 powerup_rstn & clk_wiz 锁定、目的端 powerup_rstn，各自同步到本域（两级），
+  //      本段状态机 / 同步器用同步复位（不用异步复位，避免 powerup_rstn 同时被当同步 / 异步复位）
+  reg [1:0] eng_irq_rst_sync;
+  always @(posedge sys_clk_250) begin
+    if (!powerup_rstn || !sys_clk_locked) eng_irq_rst_sync <= 2'b00;
+    else                                  eng_irq_rst_sync <= {eng_irq_rst_sync[0], 1'b1};
+  end
+  wire eng_irq_rstn = eng_irq_rst_sync[1];
+
+  reg [1:0] usr_irq_rst_sync;
+  always @(posedge axis_aclk) begin
+    if (!powerup_rstn) usr_irq_rst_sync <= 2'b00;
+    else               usr_irq_rst_sync <= {usr_irq_rst_sync[0], 1'b1};
+  end
+  wire usr_irq_rstn = usr_irq_rst_sync[1];
+
+  // ---- 跨域电平：eng_irq_req（sys_clk_250 → axis_aclk），usr_irq_done（axis_aclk → sys_clk_250）
+  reg        eng_irq_d;
+  reg        eng_irq_pending;
+  reg        eng_irq_req;
+  reg  [1:0] eng_irq_st;
+  reg        usr_irq_in_vld_r;
+  reg        usr_irq_done;
+  reg  [1:0] usr_irq_st;
+  // 等 ack/fail 的超时计数（axis_aclk 250MHz，1024 拍约 4.1 µs；QDMA 正常几十拍内应答）
+  localparam integer ENG_USR_IRQ_TMO = 1024;
+  reg [10:0] usr_irq_tmo;
+
+  (* ASYNC_REG = "TRUE" *) reg [1:0] eng_irq_req_sync;
+  always @(posedge axis_aclk) begin
+    if (!usr_irq_rstn) eng_irq_req_sync <= 2'b00;
+    else               eng_irq_req_sync <= {eng_irq_req_sync[0], eng_irq_req};
+  end
+
+  (* ASYNC_REG = "TRUE" *) reg [1:0] usr_irq_done_sync;
+  always @(posedge sys_clk_250) begin
+    if (!eng_irq_rstn) usr_irq_done_sync <= 2'b00;
+    else               usr_irq_done_sync <= {usr_irq_done_sync[0], usr_irq_done};
+  end
+
+  // ---- 源端（engine_core irq 的时钟域）：irq 上升沿 → req，收到 done 后撤 req
+  wire eng_irq_rise = eng_irq & ~eng_irq_d;
+  always @(posedge sys_clk_250) begin
+    if (!eng_irq_rstn) begin
+      eng_irq_st      <= ENG_IRQ_ST_IDLE;
+      eng_irq_d       <= 1'b0;
+      eng_irq_pending <= 1'b0;
+      eng_irq_req     <= 1'b0;
+    end else begin
+      eng_irq_d <= eng_irq;
+      case (eng_irq_st)
+        ENG_IRQ_ST_IDLE: begin
+          if (eng_irq_rise || eng_irq_pending) begin
+            eng_irq_req     <= 1'b1;
+            eng_irq_pending <= 1'b0;
+            eng_irq_st      <= ENG_IRQ_ST_REQ;
+          end
+        end
+        ENG_IRQ_ST_REQ: begin
+          if (eng_irq_rise)
+            eng_irq_pending <= 1'b1;
+          if (usr_irq_done_sync[1]) begin
+            eng_irq_req <= 1'b0;
+            eng_irq_st  <= ENG_IRQ_ST_WAIT;
+          end
+        end
+        ENG_IRQ_ST_WAIT: begin
+          if (eng_irq_rise)
+            eng_irq_pending <= 1'b1;
+          if (!usr_irq_done_sync[1])
+            eng_irq_st <= ENG_IRQ_ST_IDLE;
+        end
+        default: begin
+          eng_irq_req     <= 1'b0;
+          eng_irq_pending <= 1'b0;
+          eng_irq_st      <= ENG_IRQ_ST_IDLE;
+        end
+      endcase
+    end
+  end
+
+  // ---- 目的端（QDMA axi_aclk 域）：拉 vld 等 ack/fail，撤 vld 后回 done
+  always @(posedge axis_aclk) begin
+    if (!usr_irq_rstn) begin
+      usr_irq_st       <= USR_IRQ_ST_IDLE;
+      usr_irq_in_vld_r <= 1'b0;
+      usr_irq_done     <= 1'b0;
+      usr_irq_tmo      <= 11'd0;
+    end else begin
+      case (usr_irq_st)
+        USR_IRQ_ST_IDLE: begin
+          if (eng_irq_req_sync[1]) begin
+            usr_irq_in_vld_r <= 1'b1;
+            usr_irq_tmo      <= 11'd0;
+            usr_irq_st       <= USR_IRQ_ST_VLD;
+          end
+        end
+        USR_IRQ_ST_VLD: begin
+          // 正常：等 ack/fail；异常：QDMA 不应答时超时放弃，丢这一次事件但不卡死后面的
+          if (usr_irq_out_ack || usr_irq_out_fail ||
+              (usr_irq_tmo == ENG_USR_IRQ_TMO[10:0])) begin
+            usr_irq_in_vld_r <= 1'b0;
+            usr_irq_done     <= 1'b1;
+            usr_irq_st       <= USR_IRQ_ST_WAIT;
+          end else begin
+            usr_irq_tmo <= usr_irq_tmo + 11'd1;
+          end
+        end
+        USR_IRQ_ST_WAIT: begin
+          // 源端撤 req、QDMA 应答也回落，才允许下一次中断
+          if (!eng_irq_req_sync[1] && !usr_irq_out_ack && !usr_irq_out_fail) begin
+            usr_irq_done <= 1'b0;
+            usr_irq_st   <= USR_IRQ_ST_IDLE;
+          end
+        end
+        default: begin
+          usr_irq_in_vld_r <= 1'b0;
+          usr_irq_done     <= 1'b0;
+          usr_irq_tmo      <= 11'd0;
+          usr_irq_st       <= USR_IRQ_ST_IDLE;
+        end
+      endcase
+    end
+  end
+
+  assign usr_irq_in_vld = usr_irq_in_vld_r;
+  assign usr_irq_in_vec = ENG_USR_IRQ_VEC;
+  assign usr_irq_in_fnc = ENG_USR_IRQ_FNC;
 
   // BAR2 0x200000–0x2FFFFF（system_decoder 的 rx_pkt0~3 槽位，各 256 KB，原测试仪收包统计寄存器）：
   // 空闲，同样用占位从设备应答，读返回 {16'hD000 + 槽位号, 偏移[15:0]}。
-  generate for (genvar i = 0; i < 4; i++) begin: rsvd_slot
+  // 槽位 0（0x200000–0x23FFFF，256KB = 64 页）：环 doorbell（ring_interface.h 规定
+  // 主机写 0x200000 + 环号×0x1000 的第 0 个字 = 已提交描述符总数）。
+  // 这一页只写不读：读返回 0，写跨时钟（xpm_cdc_handshake）送进 eng_clk 域给 ring_controller。
+  generate if (RING_ENABLE) begin: g_doorbell
+  ring_doorbell #(
+    .AW (18)
+  ) ring_doorbell_inst (
+    .axil_clk       (axil_aclk),
+    .axil_rst       (~powerup_rstn),
+
+    .s_axil_awaddr  (axil_rx_pkt_awaddr[17:0]),
+    .s_axil_awvalid (axil_rx_pkt_awvalid[0]),
+    .s_axil_awready (axil_rx_pkt_awready[0]),
+    .s_axil_wdata   (axil_rx_pkt_wdata[`getvec(32, 0)]),
+    .s_axil_wstrb   (4'hF),
+    .s_axil_wvalid  (axil_rx_pkt_wvalid[0]),
+    .s_axil_wready  (axil_rx_pkt_wready[0]),
+    .s_axil_bvalid  (axil_rx_pkt_bvalid[0]),
+    .s_axil_bresp   (axil_rx_pkt_bresp[`getvec(2, 0)]),
+    .s_axil_bready  (axil_rx_pkt_bready[0]),
+
+    .s_axil_araddr  (axil_rx_pkt_araddr[17:0]),
+    .s_axil_arvalid (axil_rx_pkt_arvalid[0]),
+    .s_axil_arready (axil_rx_pkt_arready[0]),
+    .s_axil_rdata   (axil_rx_pkt_rdata[`getvec(32, 0)]),
+    .s_axil_rresp   (axil_rx_pkt_rresp[`getvec(2, 0)]),
+    .s_axil_rvalid  (axil_rx_pkt_rvalid[0]),
+    .s_axil_rready  (axil_rx_pkt_rready[0]),
+
+    .eng_clk        (sys_clk_250),
+    .db_wr          (ring_db_wr),
+    .db_ring        (ring_db_ring),
+    .db_word        (ring_db_word),
+    .db_data        (ring_db_data),
+    .db_bad         (ring_db_bad)
+  );
+  end else begin: g_doorbell
+    // 不编环时槽位 0 退回占位从设备（读 0xD000xxxx），doorbell 信号全 0
+    axi_lite_slave #(
+      .REG_ADDR_W (16),
+      .REG_PREFIX (16'hD000)
+    ) rsvd_reg_stub_inst (
+      .s_axil_awvalid (axil_rx_pkt_awvalid[0]),
+      .s_axil_awaddr  (axil_rx_pkt_awaddr[`getvec(32, 0)]),
+      .s_axil_awready (axil_rx_pkt_awready[0]),
+      .s_axil_wvalid  (axil_rx_pkt_wvalid[0]),
+      .s_axil_wdata   (axil_rx_pkt_wdata[`getvec(32, 0)]),
+      .s_axil_wready  (axil_rx_pkt_wready[0]),
+      .s_axil_bvalid  (axil_rx_pkt_bvalid[0]),
+      .s_axil_bresp   (axil_rx_pkt_bresp[`getvec(2, 0)]),
+      .s_axil_bready  (axil_rx_pkt_bready[0]),
+      .s_axil_arvalid (axil_rx_pkt_arvalid[0]),
+      .s_axil_araddr  (axil_rx_pkt_araddr[`getvec(32, 0)]),
+      .s_axil_arready (axil_rx_pkt_arready[0]),
+      .s_axil_rvalid  (axil_rx_pkt_rvalid[0]),
+      .s_axil_rdata   (axil_rx_pkt_rdata[`getvec(32, 0)]),
+      .s_axil_rresp   (axil_rx_pkt_rresp[`getvec(2, 0)]),
+      .s_axil_rready  (axil_rx_pkt_rready[0]),
+      .aclk           (axil_aclk),
+      .aresetn        (powerup_rstn)
+    );
+    assign ring_db_wr   = 1'b0;
+    assign ring_db_ring = 6'd0;
+    assign ring_db_word = 10'd0;
+    assign ring_db_data = 32'd0;
+    assign ring_db_bad  = 1'b0;
+  end
+  endgenerate
+
+  // 槽位 1~3（0x240000–0x2FFFFF）：仍然空闲，占位从设备应答，读返回 {16'hD000 + 槽位号, 偏移[15:0]}
+  generate for (genvar i = 1; i < 4; i++) begin: rsvd_slot
     axi_lite_slave #(
       .REG_ADDR_W (16),
       .REG_PREFIX (16'hD000 + i)
@@ -1337,6 +1886,29 @@ packet_rx_adapter_top  packet_rx_adapter_top_inst(
     .debug_c2h_drop_sum_cnt   (debug_c2h_drop_sum_cnt),
 	.cpl_fifo_wr_en_cnt       (cpl_fifo_wr_en_cnt),
 	.cpl_fifo_rd_en_cnt       (cpl_fifo_rd_en_cnt),
+
+    .dbg_fn0_in_axis_pkt      (dbg_fn0_in_axis_pkt),
+    .dbg_fn0_buf_out_pkt      (dbg_fn0_buf_out_pkt),
+    .dbg_fn0_qid_wr_cnt       (dbg_fn0_qid_wr_cnt),
+    .dbg_fn0_qid_rd_cnt       (dbg_fn0_qid_rd_cnt),
+    .dbg_fn0_qid_empty_stall  (dbg_fn0_qid_empty_stall),
+    .dbg_fn0_buf_empty_qid    (dbg_fn0_buf_empty_qid),
+    .dbg_fn0_qid_fifo_ovf     (dbg_fn0_qid_fifo_ovf),
+    .dbg_fn1_in_axis_pkt      (dbg_fn1_in_axis_pkt),
+    .dbg_fn1_buf_out_pkt      (dbg_fn1_buf_out_pkt),
+    .dbg_fn1_qid_wr_cnt       (dbg_fn1_qid_wr_cnt),
+    .dbg_fn1_qid_rd_cnt       (dbg_fn1_qid_rd_cnt),
+    .dbg_fn1_qid_empty_stall  (dbg_fn1_qid_empty_stall),
+    .dbg_fn1_buf_empty_qid    (dbg_fn1_buf_empty_qid),
+    .dbg_fn1_qid_fifo_ovf     (dbg_fn1_qid_fifo_ovf),
+    .dbg_c2h_arb_state        (dbg_c2h_arb_state),
+    .dbg_c2h_full_stall       (dbg_c2h_full_stall),
+    .dbg_c2h_grant_cnt0       (dbg_c2h_grant_cnt0),
+    .dbg_c2h_grant_cnt1       (dbg_c2h_grant_cnt1),
+    .dbg_rx_pkt_drop0         (dbg_rx_pkt_drop0),
+    .dbg_rx_pkt_err0          (dbg_rx_pkt_err0),
+    .dbg_rx_pkt_drop1         (dbg_rx_pkt_drop1),
+    .dbg_rx_pkt_err1          (dbg_rx_pkt_err1),
 	.debug_qdma0_tx_axis_tlast_cnt(debug_qdma0_tx_axis_tlast_cnt),
 	.debug_qdma1_tx_axis_tlast_cnt(debug_qdma1_tx_axis_tlast_cnt),
 	.debug_qdma2_tx_axis_tlast_cnt(64'd0),

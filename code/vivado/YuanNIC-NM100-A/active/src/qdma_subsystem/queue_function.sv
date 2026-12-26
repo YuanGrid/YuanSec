@@ -72,6 +72,23 @@ module qdma_subsystem_function #(
   input          m_axis_c2h_tready,
   input [10:0]   arp_icmp_qid,
   
+  // ===== C2H 诊断计数（2026-12-09 加，排查 C2H 停摆；接 system_config 0x280~0x2F0）=====
+  // 判定方法：in_axis_pkt / buf_out_pkt / qid_wr / qid_rd 应两两相等；
+  // 若 (qid_wr - buf_out_pkt) 非零即为「包与 qid 配对偏移」，这是只会越跑越歪、
+  // 复位才能恢复的故障模式。qid_empty_stall / buf_empty_qid_left 分别表示
+  // 输出侧缺 qid 而饿死、以及 qid 比包多（残留）。
+  output reg [63:0] dbg_in_axis_pkt,
+  output reg [63:0] dbg_buf_out_pkt,
+  output reg [63:0] dbg_qid_wr_cnt,
+  output reg [63:0] dbg_qid_rd_cnt,
+  output reg [63:0] dbg_qid_empty_stall,
+  output reg [63:0] dbg_buf_empty_qid_left,
+  // qid_fifo 溢出：写使能只由 hash_result_valid 决定，**没有看 full**。
+  // xpm_fifo_sync 满时写入被忽略并置 overflow ——
+  // 一旦发生，qid 就永久比包少，此后每个包带的是后面某个包的 qid，只能复位恢复。
+  output reg [63:0] dbg_qid_fifo_ovf,
+
+  input          dbg_clr,        // 统计清零（BAR2 0x030 bit0），与 shell_top 里其它调试计数一致
   input          axil_aclk,
   input          axis_aclk,
   input          axil_aresetn
@@ -115,6 +132,7 @@ module qdma_subsystem_function #(
   wire   [10:0] qid_fifo_dout;
   wire          qid_fifo_empty;
   wire          qid_fifo_full;
+  wire          qid_fifo_overflow;
 
   wire          axis_c2h_buf_tvalid;
   wire  [511:0] axis_c2h_buf_tdata;
@@ -323,7 +341,7 @@ module qdma_subsystem_function #(
     .full          (qid_fifo_full),
     .almost_empty  (),
     .almost_full   (),
-    .overflow      (),
+    .overflow      (qid_fifo_overflow),
     .underflow     (),
     .prog_empty    (),
     .prog_full     (),
@@ -393,5 +411,44 @@ module qdma_subsystem_function #(
   assign m_axis_c2h_tuser_size = axis_c2h_buf_tuser_size;
   assign m_axis_c2h_tuser_qid  = qid_fifo_dout;
   assign axis_c2h_buf_tready   = m_axis_c2h_tready && ~qid_fifo_empty;
+
+  // ===== C2H 诊断计数（2026-12-09）=====
+  // in_axis_pkt   : 进 function 的包（s_axis_c2h 握手 + tlast）
+  // buf_out_pkt   : buf_fifo 吐出的包（包数据侧）
+  // qid_wr_cnt    : qid_fifo 写入次数（hash_result_valid，与 tready 无关）
+  // qid_rd_cnt    : qid_fifo 读出次数（包尾）
+  // qid_empty_stall : buf 有包但 qid 为空 -> 输出饿死
+  // buf_empty_qid_left : buf 空但 qid 非空 -> qid 多写/残留
+  always @(posedge axis_aclk) begin
+    if (~axil_aresetn || dbg_clr) begin
+      dbg_in_axis_pkt         <= 64'd0;
+      dbg_qid_fifo_ovf        <= 64'd0;
+      dbg_qid_wr_cnt          <= 64'd0;
+      dbg_qid_rd_cnt          <= 64'd0;
+      dbg_qid_empty_stall     <= 64'd0;
+      dbg_buf_empty_qid_left  <= 64'd0;
+    end
+    else begin
+      if (s_axis_c2h_tvalid && s_axis_c2h_tlast && s_axis_c2h_tready)
+        dbg_in_axis_pkt <= dbg_in_axis_pkt + 64'd1;
+      if (qid_fifo_wr_en)
+        dbg_qid_wr_cnt <= dbg_qid_wr_cnt + 64'd1;
+      if (qid_fifo_rd_en)
+        dbg_qid_rd_cnt <= dbg_qid_rd_cnt + 64'd1;
+      if (axis_c2h_buf_tvalid && qid_fifo_empty)
+        dbg_qid_empty_stall <= dbg_qid_empty_stall + 64'd1;
+      if (~axis_c2h_buf_tvalid && ~qid_fifo_empty)
+        dbg_buf_empty_qid_left <= dbg_buf_empty_qid_left + 64'd1;
+      if (qid_fifo_overflow)
+        dbg_qid_fifo_ovf <= dbg_qid_fifo_ovf + 64'd1;
+    end
+  end
+
+  always @(posedge axis_aclk) begin
+    if (~axil_aresetn || dbg_clr)
+      dbg_buf_out_pkt <= 64'd0;
+    else if (axis_c2h_buf_tvalid && axis_c2h_buf_tlast && axis_c2h_buf_tready)
+      dbg_buf_out_pkt <= dbg_buf_out_pkt + 64'd1;
+  end
 
 endmodule: qdma_subsystem_function

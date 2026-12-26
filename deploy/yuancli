@@ -130,6 +130,29 @@ REGS = {
     0x238: ("DBG_QDMA0_RX_BYTE_LO", "QDMA0 RX 字节数"),
     0x258: ("DBG_PKT0_RX_CNT_LO",   "port0 收包数"),
     0x278: ("DBG_ERR_STATUS",       "错误汇总状态"),
+    # ---- C2H 停摆排查（2026-12-09 加；低 32 位地址，64 位计数器用 counters 子命令）----
+    0x280: ("DBG_FN0_IN_AXIS_PKT_LO",    "PF0 进 function 包"),
+    0x288: ("DBG_FN0_BUF_OUT_PKT_LO",    "PF0 buf_fifo 出包"),
+    0x290: ("DBG_FN0_QID_WR_LO",         "PF0 qid_fifo 写入"),
+    0x298: ("DBG_FN0_QID_RD_LO",         "PF0 qid_fifo 读出"),
+    0x2A0: ("DBG_FN0_QID_STALL_LO",      "PF0 缺 qid 饿死周期"),
+    0x2A8: ("DBG_FN0_QID_LEFT_LO",       "PF0 qid 残留周期"),
+    0x2B0: ("DBG_FN0_QID_OVF_LO",        "PF0 qid_fifo 溢出（非 0 即致命）"),
+    0x2B8: ("DBG_FN1_IN_AXIS_PKT_LO",    "PF1 进 function 包"),
+    0x2C0: ("DBG_FN1_BUF_OUT_PKT_LO",    "PF1 buf_fifo 出包"),
+    0x2C8: ("DBG_FN1_QID_WR_LO",         "PF1 qid_fifo 写入"),
+    0x2D0: ("DBG_FN1_QID_RD_LO",         "PF1 qid_fifo 读出"),
+    0x2D8: ("DBG_FN1_QID_STALL_LO",      "PF1 缺 qid 饿死周期"),
+    0x2E0: ("DBG_FN1_QID_LEFT_LO",       "PF1 qid 残留周期"),
+    0x2E8: ("DBG_FN1_QID_OVF_LO",        "PF1 qid_fifo 溢出"),
+    0x2F0: ("DBG_C2H_FULL_STALL_LO",     "C2H 仲裁阻塞周期"),
+    0x2F8: ("DBG_C2H_GRANT0_LO",         "PF0 C2H 握手拍数"),
+    0x300: ("DBG_C2H_GRANT1_LO",         "PF1 C2H 握手拍数"),
+    0x308: ("DBG_RX_DROP0_LO",           "port0 接收丢包"),
+    0x310: ("DBG_RX_ERR0_LO",            "port0 接收错包"),
+    0x318: ("DBG_RX_DROP1_LO",           "port1 接收丢包"),
+    0x320: ("DBG_RX_ERR1_LO",            "port1 接收错包"),
+    0x328: ("DBG_C2H_ARB_STATE",         "C2H 仲裁器实时快照（yuancli decode 0x328 按位解释）"),
     # ---- CMAC 0（基址 0x8000）----
     0x8000: ("CMAC0_GT_RESET",        "GT 复位"),
     0x8004: ("CMAC0_RESET",           "CMAC core 复位"),
@@ -231,6 +254,33 @@ COUNTERS = [
     ("port1 收包",          0x260),
     ("port2 收包",          0x268),
     ("port3 收包",          0x270),
+    # ---- C2H 停摆排查（2026-12-09 加）----
+    # 判读：PF0/PF1 的 in_axis / buf_out / qid_wr / qid_rd 四个数应基本相等；
+    #   (qid_wr - buf_out) 持续变大 = 包与 qid 配错位（只能复位恢复）；
+    #   qid_empty_stall 持续增长 = 输出侧缺 qid 饿死；
+    #   buf_empty_qid 持续增长 = qid 比包多（残留）；
+    #   C2H 仲裁阻塞 增长而 PF 进包数不增 = 卡在 cpl_fifo / QDMA 之前。
+    ("PF0 进 function 包",   0x280),
+    ("PF0 buf 出包",         0x288),
+    ("PF0 qid 写入",         0x290),
+    ("PF0 qid 读出",         0x298),
+    ("PF0 缺qid饿死周期",    0x2A0),
+    ("PF0 qid残留周期",      0x2A8),
+    ("PF0 qid溢出",          0x2B0),
+    ("PF1 进 function 包",   0x2B8),
+    ("PF1 buf 出包",         0x2C0),
+    ("PF1 qid 写入",         0x2C8),
+    ("PF1 qid 读出",         0x2D0),
+    ("PF1 缺qid饿死周期",    0x2D8),
+    ("PF1 qid残留周期",      0x2E0),
+    ("PF1 qid溢出",          0x2E8),
+    ("C2H 仲裁阻塞周期",     0x2F0),
+    ("PF0 C2H 握手拍",       0x2F8),
+    ("PF1 C2H 握手拍",       0x300),
+    ("port0 接收丢包",       0x308),
+    ("port0 接收错包",       0x310),
+    ("port1 接收丢包",       0x318),
+    ("port1 接收错包",       0x320),
 ]
 
 
@@ -485,6 +535,17 @@ def fields_of(addr):
         return [(0, 3, "port0-3 link up")]
     if addr == 0x1B8:
         return [(0, 3, "port0-3 local fault"), (4, 7, "port0-3 remote fault")]
+    if addr == 0x328:       # C2H 仲裁器快照，位序与 queue_receive.sv 的 ARB_ST_W 拼接一致
+        return [(0, 0, "PF0 s_axis_c2h_tvalid"), (1, 1, "PF1 s_axis_c2h_tvalid"),
+                (2, 2, "axis_c2h_tvalid（送 QDMA 的寄存后信号）"),
+                (3, 3, "processing[0] PF0 包未发完"), (4, 4, "processing[1] PF1 包未发完"),
+                (5, 5, "processing[2] 引擎包未发完"),
+                (6, 6, "arb_req[0]"), (7, 7, "arb_req[1]"), (8, 8, "arb_req[2]"),
+                (9, 9, "arb_grant[0]"), (10, 10, "arb_grant[1]"), (11, 11, "arb_grant[2]"),
+                (12, 12, "arb_ready（= QDMA c2h tready & ~cpl_fifo_full）"),
+                (13, 13, "m_axis_qdma_cpl_tvalid"), (14, 14, "m_axis_qdma_cpl_tready"),
+                (15, 15, "m_axis_qdma_c2h_tvalid"), (16, 16, "m_axis_qdma_c2h_tready"),
+                (17, 17, "cpl_fifo_empty"), (18, 18, "cpl_fifo_full(prog_full)")]
     return []
 
 

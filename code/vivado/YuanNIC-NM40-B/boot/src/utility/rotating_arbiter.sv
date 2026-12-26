@@ -52,6 +52,13 @@ module rr_arbiter #(
 );
   
   localparam M      = $clog2(N);
+  // 队列表项数必须和写/读指针的值域一致：指针位宽是 $clog2(N)，值域 0..2**M-1。
+  // 如果表项数取 N，N 不是 2 的幂时（例如 NUM_PHYS_FUNC=2 → N=3）指针会走到 N，
+  // q_mem[N] 越界——综合后该写入没有目标寄存器，被静默丢弃，而 q_cnt 照样 +1。
+  // 丢掉的那条请求对应的 queued[k] 只在 (req & grant & fin) 时清零，于是该通道永久
+  // queued=1 → q_din 恒 0 → valid_req 恒 0：有请求、ready 高、却永不给 grant。
+  // 这就是 2026-12-09 板上 C2H 停摆（BAR2 0x328 = 0x00031049）的根因。
+  localparam QDEPTH = (1 << M);
   localparam S_IDLE = 1'd0;
   localparam S_BUSY = 1'd1;
 
@@ -74,7 +81,7 @@ module rr_arbiter #(
   reg [N-1:0] q_dout;
   wire        q_empty;
   wire        q_full;
-  reg [N-1:0] q_mem[0:N-1];
+  reg [N-1:0] q_mem[0:QDEPTH-1];
   reg [M-1:0] q_wptr;
   reg [M-1:0] q_rptr;
   reg   [M:0] q_cnt;
@@ -88,7 +95,7 @@ module rr_arbiter #(
       q_wptr <= 0;
       q_rptr <= 0;
       q_cnt  <= 0;
-      for (int i = 0; i < N; i += 1) begin
+      for (int i = 0; i < QDEPTH; i += 1) begin
         q_mem[i] <= 0;
       end
     end

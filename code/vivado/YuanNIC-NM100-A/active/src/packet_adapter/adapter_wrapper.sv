@@ -37,6 +37,10 @@ module packet_rx_adapter #(
   output  [15:0] m_axis_rx_tuser_dst,
   input          m_axis_rx_tready,
 
+  // 接收丢包/错误指示（axis_aclk 域的单拍脉冲，来自 level_trigger_cdc 的 dst_valid）
+  output         rx_pkt_drop_o,
+  output         rx_pkt_err_o,
+
   input          mod_rstn,
   output         mod_rst_done,
 
@@ -98,5 +102,8 @@ module packet_rx_adapter #(
     .cmac_clk             (cmac_clk),
     .cmac_rstn            (axil_aresetn)
   );
+
+  assign rx_pkt_drop_o = rx_pkt_drop;
+  assign rx_pkt_err_o  = rx_pkt_err;
 
 endmodule: packet_rx_adapter

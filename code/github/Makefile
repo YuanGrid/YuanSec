@@ -178,10 +178,24 @@ DPDK_OPTIONS ?= -Dplatform=native -Dbuildtype=release -Dexamples= \
                 -Dtests=false -Denable_docs=false -Dmax_lcores=64 -Dmax_numa_nodes=2
 DPDK_VERSION := 25.11.4
 
+# QDMA PMD：AMD 官方 drivers/net/qdma 的本地维护版（已含 YN2X100GVU3PA 的 PCI ID 0x903f/0x913f
+# 以及团队对 4X10G KU5P / VU3P 的适配），源码在 code/dpdk/net_qdma/。
+# 上游 dpdk 源码树保持原样（AGENTS.md 的约定），所以把整棵树拷到 BUILDDIR/dpdk-src 再注入 PMD，
+# 只在副本里改 drivers/net/meson.build。
+QDMA_PMD_SRC := $(TOP)/code/dpdk/net_qdma
+DPDK_SRC_COPY := $(BUILDDIR)/dpdk-src
+
 $(STAMP)/dpdk:
 	@echo "== dpdk $(DPDK_VERSION): $(DPDK_OPTIONS)"
-	rm -rf $(BUILDDIR)/dpdk $(PREFIX)/dpdk
-	$(call run,$(BUILDDIR)/dpdk-configure.log,meson setup $(BUILDDIR)/dpdk $(SRC)/dpdk --prefix=$(PREFIX)/dpdk --libdir=lib $(DPDK_OPTIONS))
+	rm -rf $(BUILDDIR)/dpdk $(PREFIX)/dpdk $(DPDK_SRC_COPY)
+	rsync -a --delete $(SRC)/dpdk/ $(DPDK_SRC_COPY)/
+	@test -d $(QDMA_PMD_SRC) || { echo "缺少 $(QDMA_PMD_SRC)（QDMA PMD 源码）"; exit 1; }
+	rm -rf $(DPDK_SRC_COPY)/drivers/net/qdma
+	cp -a $(QDMA_PMD_SRC) $(DPDK_SRC_COPY)/drivers/net/qdma
+	@grep -q "'qdma'" $(DPDK_SRC_COPY)/drivers/net/meson.build || \
+		printf "\n# YuanNIC: QDMA PMD（code/dpdk/net_qdma 注入）\nif arch_subdir == 'x86' or arch_subdir == 'arm'\n    drivers += ['qdma']\nendif\n" \
+			>> $(DPDK_SRC_COPY)/drivers/net/meson.build
+	$(call run,$(BUILDDIR)/dpdk-configure.log,meson setup $(BUILDDIR)/dpdk $(DPDK_SRC_COPY) --prefix=$(PREFIX)/dpdk --libdir=lib $(DPDK_OPTIONS))
 	$(call run,$(BUILDDIR)/dpdk-build.log,ninja -C $(BUILDDIR)/dpdk -j $(JOBS))
 	$(call run,$(BUILDDIR)/dpdk-install.log,ninja -C $(BUILDDIR)/dpdk install)
 	@mkdir -p $(STAMP) && echo "DPDK $$(cat $(SRC)/dpdk/VERSION)" > $@ && cat $@

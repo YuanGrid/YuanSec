@@ -268,8 +268,7 @@ Changes with nginx 1.29.7                                        24 Mar 2026
        request in a location with "alias", allowing an attacker to modify
        the source or destination path outside of the document root
        (CVE-2026-27654).
-       Thanks to Calif.io in collaboration with Claude and Anthropic
-       Research.
+       Thanks to Calif.io.
 
     *) Security: processing of a specially crafted mp4 file by the
        ngx_http_mp4_module on 32-bit platforms might cause a worker process

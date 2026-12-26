@@ -96,12 +96,6 @@ struct onic_tx_queue {
 	struct onic_q_vector *vector;
 };
 
-struct onic_dbg_snap {
-	u32 n_call, n_exit_ok, n_exit_budget, n_skb_fail, n_pkts, irq;
-	u16 pidx, cidx, stat_pidx;
-	u8 stat_color, intr_state, cmpl_color, napi_state, napi_sched;
-};
-
 struct onic_rx_queue {
 	struct net_device *netdev;
 	u16 qid;
@@ -112,7 +106,6 @@ struct onic_rx_queue {
 	struct onic_q_vector *vector;
 
 	struct napi_struct napi;
-	struct onic_dbg_snap dbg;
 };
 
 struct onic_q_vector {
@@ -137,6 +130,7 @@ struct onic_private {
 	u16 num_q_vectors;
 	u16 num_tx_queues;
 	u16 num_rx_queues;
+	int pqc_vector;		/* 引擎完成中断用的 MSI-X 向量号（复用 user 向量）；-1 = 没用（见 engine_irq.c） */
 
 	struct net_device *netdev;
 	struct rtnl_link_stats64 netdev_stats;

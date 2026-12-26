@@ -126,6 +126,30 @@ module system_config_register #(
 
   input  [63:0]  cpl_fifo_wr_en_cnt,
   input  [63:0]  cpl_fifo_rd_en_cnt,
+
+  // ===== C2H 停摆排查用诊断计数（2026-12-09 加；0x280~0x31F）=====
+  input  [63:0]  dbg_fn0_in_axis_pkt,
+  input  [63:0]  dbg_fn0_buf_out_pkt,
+  input  [63:0]  dbg_fn0_qid_wr_cnt,
+  input  [63:0]  dbg_fn0_qid_rd_cnt,
+  input  [63:0]  dbg_fn0_qid_empty_stall,
+  input  [63:0]  dbg_fn0_buf_empty_qid,
+  input  [63:0]  dbg_fn0_qid_fifo_ovf,
+  input  [63:0]  dbg_fn1_in_axis_pkt,
+  input  [63:0]  dbg_fn1_buf_out_pkt,
+  input  [63:0]  dbg_fn1_qid_wr_cnt,
+  input  [63:0]  dbg_fn1_qid_rd_cnt,
+  input  [63:0]  dbg_fn1_qid_empty_stall,
+  input  [63:0]  dbg_fn1_buf_empty_qid,
+  input  [63:0]  dbg_fn1_qid_fifo_ovf,
+  input  [31:0]  dbg_c2h_arb_state,
+  input  [63:0]  dbg_c2h_full_stall,
+  input  [63:0]  dbg_c2h_grant_cnt0,
+  input  [63:0]  dbg_c2h_grant_cnt1,
+  input  [63:0]  dbg_rx_pkt_drop0,
+  input  [63:0]  dbg_rx_pkt_err0,
+  input  [63:0]  dbg_rx_pkt_drop1,
+  input  [63:0]  dbg_rx_pkt_err1,
   
   input  [9:0]   fpga_temp,
   
@@ -742,6 +766,199 @@ module system_config_register #(
 
         12'h278: begin
 		  reg_dout <= {debug_err_status[31:0]};
+		end
+        // PF0 进 function 的包（s_axis tlast 握手）
+        12'h280: begin
+		  reg_dout <= dbg_fn0_in_axis_pkt[31:0];
+		end
+
+        12'h284: begin
+		  reg_dout <= dbg_fn0_in_axis_pkt[63:32];
+		end
+
+        // PF0 buf_fifo 吐出包
+        12'h288: begin
+		  reg_dout <= dbg_fn0_buf_out_pkt[31:0];
+		end
+
+        12'h28C: begin
+		  reg_dout <= dbg_fn0_buf_out_pkt[63:32];
+		end
+
+        // PF0 qid_fifo 写入
+        12'h290: begin
+		  reg_dout <= dbg_fn0_qid_wr_cnt[31:0];
+		end
+
+        12'h294: begin
+		  reg_dout <= dbg_fn0_qid_wr_cnt[63:32];
+		end
+
+        // PF0 qid_fifo 读出
+        12'h298: begin
+		  reg_dout <= dbg_fn0_qid_rd_cnt[31:0];
+		end
+
+        12'h29C: begin
+		  reg_dout <= dbg_fn0_qid_rd_cnt[63:32];
+		end
+
+        // PF0 buf 有包但 qid 空（饿死周期数）
+        12'h2A0: begin
+		  reg_dout <= dbg_fn0_qid_empty_stall[31:0];
+		end
+
+        12'h2A4: begin
+		  reg_dout <= dbg_fn0_qid_empty_stall[63:32];
+		end
+
+        // PF0 buf 空但 qid 残留周期数
+        12'h2A8: begin
+		  reg_dout <= dbg_fn0_buf_empty_qid[31:0];
+		end
+
+        12'h2AC: begin
+		  reg_dout <= dbg_fn0_buf_empty_qid[63:32];
+		end
+
+        // PF0 qid_fifo 溢出（满时写入被丢弃，qid 永久少，只能复位恢复）
+        12'h2B0: begin
+		  reg_dout <= dbg_fn0_qid_fifo_ovf[31:0];
+		end
+
+        12'h2B4: begin
+		  reg_dout <= dbg_fn0_qid_fifo_ovf[63:32];
+		end
+
+        // PF1 进 function 的包
+        12'h2B8: begin
+		  reg_dout <= dbg_fn1_in_axis_pkt[31:0];
+		end
+
+        12'h2BC: begin
+		  reg_dout <= dbg_fn1_in_axis_pkt[63:32];
+		end
+
+        // PF1 buf_fifo 吐出包
+        12'h2C0: begin
+		  reg_dout <= dbg_fn1_buf_out_pkt[31:0];
+		end
+
+        12'h2C4: begin
+		  reg_dout <= dbg_fn1_buf_out_pkt[63:32];
+		end
+
+        // PF1 qid_fifo 写入
+        12'h2C8: begin
+		  reg_dout <= dbg_fn1_qid_wr_cnt[31:0];
+		end
+
+        12'h2CC: begin
+		  reg_dout <= dbg_fn1_qid_wr_cnt[63:32];
+		end
+
+        // PF1 qid_fifo 读出
+        12'h2D0: begin
+		  reg_dout <= dbg_fn1_qid_rd_cnt[31:0];
+		end
+
+        12'h2D4: begin
+		  reg_dout <= dbg_fn1_qid_rd_cnt[63:32];
+		end
+
+        // PF1 buf 有包但 qid 空
+        12'h2D8: begin
+		  reg_dout <= dbg_fn1_qid_empty_stall[31:0];
+		end
+
+        12'h2DC: begin
+		  reg_dout <= dbg_fn1_qid_empty_stall[63:32];
+		end
+
+        // PF1 buf 空但 qid 残留
+        12'h2E0: begin
+		  reg_dout <= dbg_fn1_buf_empty_qid[31:0];
+		end
+
+        12'h2E4: begin
+		  reg_dout <= dbg_fn1_buf_empty_qid[63:32];
+		end
+
+        // PF1 qid_fifo 溢出
+        12'h2E8: begin
+		  reg_dout <= dbg_fn1_qid_fifo_ovf[31:0];
+		end
+
+        12'h2EC: begin
+		  reg_dout <= dbg_fn1_qid_fifo_ovf[63:32];
+		end
+
+        // C2H 有请求但 ready 为低（cpl_fifo 满/QDMA 不收）
+        12'h2F0: begin
+		  reg_dout <= dbg_c2h_full_stall[31:0];
+		end
+
+        12'h2F4: begin
+		  reg_dout <= dbg_c2h_full_stall[63:32];
+		end
+
+        // PF0 在 C2H 仲裁握手拍数
+        12'h2F8: begin
+		  reg_dout <= dbg_c2h_grant_cnt0[31:0];
+		end
+
+        12'h2FC: begin
+		  reg_dout <= dbg_c2h_grant_cnt0[63:32];
+		end
+
+        // PF1 在 C2H 仲裁握手拍数
+        12'h300: begin
+		  reg_dout <= dbg_c2h_grant_cnt1[31:0];
+		end
+
+        12'h304: begin
+		  reg_dout <= dbg_c2h_grant_cnt1[63:32];
+		end
+
+        // port0 接收丢包（adapter 缓冲满）
+        12'h308: begin
+		  reg_dout <= dbg_rx_pkt_drop0[31:0];
+		end
+
+        12'h30C: begin
+		  reg_dout <= dbg_rx_pkt_drop0[63:32];
+		end
+
+        // port0 接收错包（tuser_err）
+        12'h310: begin
+		  reg_dout <= dbg_rx_pkt_err0[31:0];
+		end
+
+        12'h314: begin
+		  reg_dout <= dbg_rx_pkt_err0[63:32];
+		end
+
+        // port1 接收丢包
+        12'h318: begin
+		  reg_dout <= dbg_rx_pkt_drop1[31:0];
+		end
+
+        12'h31C: begin
+		  reg_dout <= dbg_rx_pkt_drop1[63:32];
+		end
+
+        // port1 接收错包
+        12'h320: begin
+		  reg_dout <= dbg_rx_pkt_err1[31:0];
+		end
+
+        12'h324: begin
+		  reg_dout <= dbg_rx_pkt_err1[63:32];
+		end
+
+        // C2H 仲裁器实时快照（位定义见 queue_receive.sv / yuancli decode 0x328）
+        12'h328: begin
+		  reg_dout <= dbg_c2h_arb_state;
 		end
 
         default: begin

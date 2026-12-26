@@ -10,7 +10,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define SPONGE_RATE_SHA3_224    144     /* 速率先按输出长度不同：1600/8 − 2·len */
 #define SPONGE_RATE_SHA3_256    136
+#define SPONGE_RATE_SHA3_384    104
 #define SPONGE_RATE_SHA3_512    72
 #define SPONGE_RATE_SHAKE128    168
 #define SPONGE_RATE_SHAKE256    136

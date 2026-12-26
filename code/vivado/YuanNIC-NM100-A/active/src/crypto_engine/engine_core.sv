@@ -27,7 +27,10 @@ module engine_core #(
   output logic        ack,
   output logic [31:0] rdata,
 
-  output              irq               // 电平：中断使能且 done
+  output              irq,              // 电平：中断使能且 done
+
+  // 能力位图（常量）：引出来给 ring_controller 校验描述符里的算法号，避免两处各写一份
+  output logic [127:0] capability
 );
 
   localparam int          IDX_W     = $clog2(BUF_WORDS);
@@ -37,13 +40,35 @@ module engine_core #(
 
   // 算法号 / 操作 / 错误码（与 code/pqc/include/device_request.h 一致）
   localparam logic [7:0] ALG_LOOPBACK  = 8'h7F;
+  localparam logic [7:0] ALG_SM4_ECB   = 8'h31;
+  localparam logic [7:0] ALG_SM4_CBC   = 8'h32;
+  localparam logic [7:0] ALG_SM4_CTR   = 8'h33;
+  localparam logic [7:0] ALG_SM4_GCM   = 8'h34;
+  localparam logic [7:0] ALG_SM3       = 8'h41;
+  localparam logic [7:0] ALG_MLKEM_512 = 8'h01;
+  localparam logic [7:0] ALG_MLKEM_768 = 8'h02;
+  localparam logic [7:0] ALG_MLKEM_1024= 8'h03;
   localparam logic [7:0] OP_LOOPBACK   = 8'h01;
   localparam logic [7:0] ERR_OPCODE    = 8'h01;
   localparam logic [7:0] ERR_ALGORITHM = 8'h02;
   localparam logic [7:0] ERR_LENGTH    = 8'h03;
 
-  // 能力位图（128 位，第 n 位 = 支持算法号 n）：只有 0x7F
-  localparam logic [127:0] CAPABILITY = 128'h1 << ALG_LOOPBACK;
+  // 能力位图（128 位，第 n 位 = 支持算法号 n）。本寄存器组是 S1-1 的单实例 PIO 通路，
+  // 自己只做回环；但位图描述的是**整张卡的能力**，所以 lane 通路（engine_lanes）支持的
+  // SM4 ECB / CBC / CTR / GCM、SM3 摘要和 ML-KEM-512/768/1024 也算进来，用户态用它决定能不能走引擎：
+  //   0x7F 回环、0x01/0x02/0x03 ML-KEM-512/768/1024、0x31 SM4-ECB、0x32 SM4-CBC、
+  //   0x33 SM4-CTR、0x34 SM4-GCM、0x41 SM3
+  localparam logic [127:0] CAPABILITY = (128'h1 << ALG_LOOPBACK)   |
+                                        (128'h1 << ALG_MLKEM_512)  |
+                                        (128'h1 << ALG_MLKEM_768)  |
+                                        (128'h1 << ALG_MLKEM_1024) |
+                                        (128'h1 << ALG_SM4_ECB)    |
+                                        (128'h1 << ALG_SM4_CBC)    |
+                                        (128'h1 << ALG_SM4_CTR)    |
+                                        (128'h1 << ALG_SM4_GCM)    |
+                                        (128'h1 << ALG_SM3);
+
+  assign capability = CAPABILITY;
 
   // ---------------------------------------------------------------- 寄存器
   logic        ctrl_ie;
