@@ -224,9 +224,9 @@ The card is half-height, half-length; the bracket is chosen to suit the chassis 
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-full.png" alt="YuanNIC-NM40-B (full-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B (full-height bracket)" width="200"><br>
   <sub>full-height bracket</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-half.png" alt="YuanNIC-NM40-B (half-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B (half-height bracket)" width="200"><br>
   <sub>half-height bracket</sub>
 </td>
 </tr>

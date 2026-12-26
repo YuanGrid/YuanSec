@@ -219,9 +219,9 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 
 </td>
 <td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-full.png" alt="YuanNIC-NM40-B（全高挡片）" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B（全高挡片）" width="200"><br>
   <sub>全高挡片</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-4X10G-half.png" alt="YuanNIC-NM40-B（半高挡片）" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B（半高挡片）" width="200"><br>
   <sub>半高挡片</sub>
 </td>
 </tr>
