@@ -173,7 +173,7 @@ NTLSv1.1 with dual certificates; client is 6 single-thread wrk processes (CPUs 1
 
 K9 at 8 cores is limited by the 6 client cores (server CPU only 44%); compare multi-core numbers by server µs/connection.
 
-### Firmware version baseline (one run per image)
+### Firmware version baseline (latest run)
 
 `deploy/yuansec_perf_test.sh -l standard --mode engine`, 30 s per point, cores pinned; results go to `deploy/results/<run_id>/` (`summary.md` + `results.csv` + `env.txt`).
 NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over the two 100G ports connected back-to-back by fibre (real CMAC traffic); PCIe% = 2 × unidirectional / 126.03 Gbit/s. HTTPS: nginx + Tongsuo, 1 MiB response, wrk keep-alive. Engine loopback: `/dev/yuanpqc` PIO synchronous ioctl, 1000 iterations.
@@ -183,10 +183,6 @@ NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over th
 <tr><th align="left" width="90">Release</th><th align="left" width="90">Date</th><th align="left" width="507">Key change</th><th align="left" width="129">TCP A→B TX / RX Gbit/s (PCIe%)</th><th align="left" width="129">TCP B→A TX / RX Gbit/s (PCIe%)</th><th align="left" width="137">HTTPS PQC req/s (Gbit/s / PCIe%)</th><th align="left" width="133">HTTPS SM req/s (Gbit/s / PCIe%)</th><th align="left" width="99">Engine loopback 64B p50</th><th align="left" width="99">Engine loopback 8KB p50</th><th align="left" width="90">RSS 8 queues</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">R26.12.03-B0023</td><td align="left">2026-12-09</td><td align="left">Fixed the C2H stall caused by the <code>rr_arbiter</code> queue-pointer overrun; first release after the traffic tester was removed</td><td align="left">56.36 / 54.11 (89.4 / 85.9)</td><td align="left">44.44 / 43.88 (70.5 / 69.6)</td><td align="left">6921 (58.06 / 92.1)</td><td align="left">1374 (11.53 / 18.3)</td><td align="left">30.0 µs</td><td align="left">1970.9 µs</td><td align="left">1.07×</td></tr>
-<tr><td align="left">R26.12.04-B0030</td><td align="left">2026-12-22</td><td align="left">Engine RTL timing fixes (WNS +0.020); engine completion interrupt shares the PF0 user vector (queue vectors stay at 8)</td><td align="left">42.24 / 41.39 (67.0 / 65.7)</td><td align="left">48.31 / 47.23 (76.7 / 75.0)</td><td align="left">6139 (51.5 / 81.7)</td><td align="left">1363 (11.43 / 18.1)</td><td align="left">27.4 µs</td><td align="left">1984.1 µs</td><td align="left">1.10×</td></tr>
-<tr><td align="left">R26.12.04-B0031</td><td align="left">2026-12-23</td><td align="left">Engine interrupt wired to QDMA + ML-KEM on the 16-lane engine; async provider; ML-KEM ACVP passed on board</td><td align="left">54.31 / 52.64 (86.2 / 83.5)</td><td align="left">52.81 / 48.50 (83.8 / 77.0)</td><td align="left">6687 (56.09 / 89.0)</td><td align="left">1365 (11.45 / 18.2)</td><td align="left">27.82 µs</td><td align="left">1981.84 µs</td><td align="left">1.02×</td></tr>
-<tr><td align="left">R26.12.04-B0033</td><td align="left">2026-12-24</td><td align="left">Ring controller in the full image for the first time; WNS +0.024 / WHS +0.010</td><td align="left">53.58 / 53.13 (85.0 / 84.3)</td><td align="left">49.15 / 48.43 (78.0 / 76.9)</td><td align="left">6698 (56.19 / 89.2)</td><td align="left">1366 (11.46 / 18.2)</td><td align="left">27.80 µs</td><td align="left">1981.11 µs</td><td align="left">1.08×</td></tr>
 <tr><td align="left">R26.12.04-B0035</td><td align="left">2026-12-25</td><td align="left">Ring data path wired into the top level; WNS +0.015 / WHS +0.010; driver polling optimization</td><td align="left">52.27 / 50.45 (82.9 / 80.1)</td><td align="left">49.03 / 46.88 (77.8 / 74.4)</td><td align="left">6671 (55.96 / 88.8)</td><td align="left">1362 (11.43 / 18.1)</td><td align="left">21.06 µs</td><td align="left">1978.18 µs</td><td align="left">1.07×</td></tr>
 </tbody>
 </table>
@@ -198,15 +194,11 @@ Engine PIO loopback per release (p50, p99 in parentheses):
 <tr><th align="left" width="200">Release</th><th align="left" width="267">64 B</th><th align="left" width="267">512 B</th><th align="left" width="300">4 KB</th><th align="left" width="367">8 KB</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">B0023</td><td align="left">30.0 µs (37.1)</td><td align="left">136.9 µs (146.2)</td><td align="left">995.5 µs (1,101.2)</td><td align="left">1,970.9 µs (2,080.8)</td></tr>
-<tr><td align="left">B0030</td><td align="left">27.4 µs</td><td align="left">—</td><td align="left">—</td><td align="left">1,984.1 µs</td></tr>
-<tr><td align="left">B0031</td><td align="left">27.82 µs (28.11)</td><td align="left">135.34 µs</td><td align="left">998.12 µs</td><td align="left">1,981.84 µs (1,994.83)</td></tr>
-<tr><td align="left">B0033</td><td align="left">27.80 µs (28.08)</td><td align="left">134.72 µs</td><td align="left">998.52 µs</td><td align="left">1,981.11 µs (1,989.47)</td></tr>
 <tr><td align="left">B0035</td><td align="left">21.06 µs (21.53)</td><td align="left">133.82 µs</td><td align="left">991.72 µs</td><td align="left">1,978.18 µs (1,986.14)</td></tr>
 </tbody>
 </table>
 
-B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. ML-KEM-768 on the FPGA PIO path (`fpga` scenario, yuanpqc device backend) keygen / encaps / decaps in µs: B0031 775.9 / 345.8 / 245.6, B0033 777.1 / 346.2 / 246.8, B0035 772.3 / 341.2 / 242.8 (pure software 41.2 / 23.4 / 36.4); the PIO bottleneck is the host reading the BAR2 output buffer 32 bits at a time, and the ring / DMA path still awaits on-board measurement.
+ML-KEM-768 on the FPGA PIO path (`fpga` scenario, yuanpqc device backend) keygen / encaps / decaps in µs: 772.3 / 341.2 / 242.8 (pure software 41.2 / 23.4 / 36.4); the PIO bottleneck is the host reading the BAR2 output buffer 32 bits at a time, and the ring / DMA path still awaits on-board measurement.
 
 ### Findings
 
@@ -233,10 +225,7 @@ B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. 
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
 <td width="25%" valign="top" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>full-height bracket</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>half-height bracket</sub>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="100%" style="max-width:200px;height:auto">
 </td>
 <td width="75%" valign="top" style="border:0;padding:0">
   <b>Model</b>: YuanNIC-NM100-A (<code>YN2X100GVU3PA</code>)<br>
@@ -249,14 +238,11 @@ B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. 
 </tr>
 </table>
 
-The card is half-height, half-length; the bracket is chosen to suit the chassis slot. The table above shows the same card in both forms — full-height and half-height differ only in the bracket, the card and its ports are identical.
+The card is half-height, half-length; the bracket is chosen to suit the chassis slot — full-height and half-height brackets differ only in the bracket, the card and its ports are identical.
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
 <td width="25%" valign="top" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B (full-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>full-height bracket</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B (half-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>half-height bracket</sub>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B (full-height bracket)" width="100%" style="max-width:200px;height:auto">
 </td>
 <td width="75%" valign="top" style="border:0;padding:0">
   <b>Model</b>: YuanNIC-NM40-B (<code>YN4X010GVU3PB</code>)<br>
@@ -269,7 +255,7 @@ The card is half-height, half-length; the bracket is chosen to suit the chassis 
 </tr>
 </table>
 
-YuanNIC-NM40-B is a half-height, half-length card; the full-height and half-height variants differ only in the bracket, the card and its four SFP+ ports are identical.
+YuanNIC-NM40-B is a half-height, half-length card with four SFP+ ports.
  Traffic generation for tests uses an external ConnectX-7 with DPDK; the on-card hardware traffic tester has been removed from the active image to free resources for PQC and SM acceleration.
 
 ## Repository layout

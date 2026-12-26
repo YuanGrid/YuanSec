@@ -173,7 +173,7 @@ QAT_SW 场景，K5 / K6（curveSM2MLKEM768）在 QAT_Engine 的 EC keymgmt 下�
 
 K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），多核档以服务端 µs/连接为准。
 
-### 固件版本基线（每个版本一测）
+### 固件版本基线（最近一次测试）
 
 `deploy/yuansec_perf_test.sh -l standard --mode engine`，每项 30 秒、全程绑核，结果落 `deploy/results/<run_id>/`（`summary.md` + `results.csv` + `env.txt`）。
 网口吞吐：`yuannic.ko` + iperf3 15 进程单向，两个 100G 口用光纤直连（CMAC 真实收发），PCIe% = 2 × 单向 / 126.03 Gbit/s；HTTPS：nginx + 铜锁，1 MiB 响应、wrk 长连接；引擎回环：`/dev/yuanpqc` PIO 同步 ioctl 1000 次。
@@ -183,10 +183,6 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 <tr><th align="left" width="90">版本</th><th align="left" width="90">日期</th><th align="left" width="428">关键变化</th><th align="left" width="160">TCP A→B 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="160">TCP B→A 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="151">HTTPS PQC req/s（Gbps / PCIe%）</th><th align="left" width="156">HTTPS 国密 req/s（Gbps / PCIe%）</th><th align="left" width="90">引擎回环 64B p50</th><th align="left" width="90">引擎回环 8KB p50</th><th align="left" width="90">RSS 8 队列</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">R26.12.03-B0023</td><td align="left">2026-12-09</td><td align="left">修复 <code>rr_arbiter</code> 队列指针越界导致的 C2H 停摆；测试仪删除后的第一版</td><td align="left">56.36 / 54.11（89.4 / 85.9）</td><td align="left">44.44 / 43.88（70.5 / 69.6）</td><td align="left">6921（58.06 / 92.1）</td><td align="left">1374（11.53 / 18.3）</td><td align="left">30.0 µs</td><td align="left">1970.9 µs</td><td align="left">1.07×</td></tr>
-<tr><td align="left">R26.12.04-B0030</td><td align="left">2026-12-22</td><td align="left">引擎 RTL 时序整改（WNS +0.020）；引擎完成中断改为复用 PF0 user 向量（队列向量保持 8 个）</td><td align="left">42.24 / 41.39（67.0 / 65.7）</td><td align="left">48.31 / 47.23（76.7 / 75.0）</td><td align="left">6139（51.5 / 81.7）</td><td align="left">1363（11.43 / 18.1）</td><td align="left">27.4 µs</td><td align="left">1984.1 µs</td><td align="left">1.10×</td></tr>
-<tr><td align="left">R26.12.04-B0031</td><td align="left">2026-12-23</td><td align="left">引擎中断接 QDMA + ML-KEM 接入 16 lane 引擎；provider 异步；ML-KEM 上板 ACVP 通过</td><td align="left">54.31 / 52.64（86.2 / 83.5）</td><td align="left">52.81 / 48.50（83.8 / 77.0）</td><td align="left">6687（56.09 / 89.0）</td><td align="left">1365（11.45 / 18.2）</td><td align="left">27.82 µs</td><td align="left">1981.84 µs</td><td align="left">1.02×</td></tr>
-<tr><td align="left">R26.12.04-B0033</td><td align="left">2026-12-24</td><td align="left">环（ring）控制器首次进整片；WNS +0.024 / WHS +0.010</td><td align="left">53.58 / 53.13（85.0 / 84.3）</td><td align="left">49.15 / 48.43（78.0 / 76.9）</td><td align="left">6698（56.19 / 89.2）</td><td align="left">1366（11.46 / 18.2）</td><td align="left">27.80 µs</td><td align="left">1981.11 µs</td><td align="left">1.08×</td></tr>
 <tr><td align="left">R26.12.04-B0035</td><td align="left">2026-12-25</td><td align="left">环数据面接入顶层；WNS +0.015 / WHS +0.010；驱动轮询优化</td><td align="left">52.27 / 50.45（82.9 / 80.1）</td><td align="left">49.03 / 46.88（77.8 / 74.4）</td><td align="left">6671（55.96 / 88.8）</td><td align="left">1362（11.43 / 18.1）</td><td align="left">21.06 µs</td><td align="left">1978.18 µs</td><td align="left">1.07×</td></tr>
 </tbody>
 </table>
@@ -198,15 +194,11 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 <tr><th align="left" width="191">版本</th><th align="left" width="270">64 B</th><th align="left" width="270">512 B</th><th align="left" width="302">4 KB</th><th align="left" width="366">8 KB</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">B0023</td><td align="left">30.0 µs（37.1）</td><td align="left">136.9 µs（146.2）</td><td align="left">995.5 µs（1,101.2）</td><td align="left">1,970.9 µs（2,080.8）</td></tr>
-<tr><td align="left">B0030</td><td align="left">27.4 µs</td><td align="left">—</td><td align="left">—</td><td align="left">1,984.1 µs</td></tr>
-<tr><td align="left">B0031</td><td align="left">27.82 µs（28.11）</td><td align="left">135.34 µs</td><td align="left">998.12 µs</td><td align="left">1,981.84 µs（1,994.83）</td></tr>
-<tr><td align="left">B0033</td><td align="left">27.80 µs（28.08）</td><td align="left">134.72 µs</td><td align="left">998.52 µs</td><td align="left">1,981.11 µs（1,989.47）</td></tr>
 <tr><td align="left">B0035</td><td align="left">21.06 µs（21.53）</td><td align="left">133.82 µs</td><td align="left">991.72 µs</td><td align="left">1,978.18 µs（1,986.14）</td></tr>
 </tbody>
 </table>
 
-B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 507 req/s。ML-KEM-768 走 FPGA PIO（`fpga` 场景，yuanpqc device 后端）的 keygen / encaps / decaps：B0031 为 775.9 / 345.8 / 245.6 µs，B0033 为 777.1 / 346.2 / 246.8 µs，B0035 为 772.3 / 341.2 / 242.8 µs（纯软件 41.2 / 23.4 / 36.4 µs）；PIO 路径的瓶颈是主机逐 32 位字读 BAR2 输出缓冲，环 / DMA 路径尚待上板实测。
+B0035 的 ML-KEM-768 走 FPGA PIO（`fpga` 场景，yuanpqc device 后端）的 keygen / encaps / decaps 为 772.3 / 341.2 / 242.8 µs（纯软件 41.2 / 23.4 / 36.4 µs）；PIO 路径的瓶颈是主机逐 32 位字读 BAR2 输出缓冲，环 / DMA 路径尚待上板实测。
 
 ### 结论
 
@@ -228,10 +220,7 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
 <td width="25%" valign="top" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A（全高挡片）" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>全高挡片</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A（半高挡片）" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>半高挡片</sub>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A（全高挡片）" width="100%" style="max-width:200px;height:auto">
 </td>
 <td width="75%" valign="top" style="border:0;padding:0">
   <b>型号</b>：YuanNIC-NM100-A（<code>YN2X100GVU3PA</code>）<br>
@@ -244,14 +233,11 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 </tr>
 </table>
 
-板卡本体为半高半长，挡片按机箱槽位选配：上表同一块卡的两种形态，全高与半高只换挡片，板卡本体与端口相同。
+板卡本体为半高半长，挡片按机箱槽位选配，全高与半高只换挡片，板卡本体与端口相同。
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
 <td width="25%" valign="top" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B（全高挡片）" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>全高挡片</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B（半高挡片）" width="100%" style="max-width:200px;height:auto"><br>
-  <sub>半高挡片</sub>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B（全高挡片）" width="100%" style="max-width:200px;height:auto">
 </td>
 <td width="75%" valign="top" style="border:0;padding:0">
   <b>型号</b>：YuanNIC-NM40-B（<code>YN4X010GVU3PB</code>）<br>
@@ -264,7 +250,7 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 </tr>
 </table>
 
-YuanNIC-NM40-B 为半高半长板卡，全高 / 半高两种挡片只差挡片，板卡本体与 4 个 SFP+ 端口相同。
+YuanNIC-NM40-B 为半高半长板卡，带 4 个 SFP+ 端口。
 打流测试用外部 ConnectX-7 + DPDK，卡上原有的硬件测试仪已从 active 版本移除，资源留给 PQC / 国密加速。
 
 ## 仓库结构
