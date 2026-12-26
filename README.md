@@ -27,7 +27,7 @@ YuanSec 是[垣易科技](http://www.yuangrid.com)（[YuanGrid](http://www.yuang
 
 <table width="100%">
 <thead>
-<tr><th align="left">型号</th><th align="left">名称</th><th align="left">接口</th><th align="left">镜像前缀</th></tr>
+<tr><th align="left" width="292">型号</th><th align="left" width="253">名称</th><th align="left" width="603">接口</th><th align="left" width="253">镜像前缀</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><b>YuanNIC-NM100-A</b></td><td align="left"><code>YN2X100GVU3PA</code></td><td align="left">2 × 100G QSFP28（CMAC，RS-FEC）</td><td align="left"><code>YN2X100GVU3PA</code></td></tr>
@@ -74,7 +74,7 @@ test/pqc_baseline/compare_results.py results/<旧>/results.csv results/<新>/res
 
 <table width="100%">
 <thead>
-<tr><th align="left">组合</th><th align="left">1 核</th><th align="left">4 核</th><th align="left">8 核</th><th align="left">8 核扩展效率</th><th align="left">服务端 µs/连接（1 / 4 / 8 核）</th><th align="left">客户端 µs/连接</th><th align="left">相对 K1</th></tr>
+<tr><th align="left" width="345">组合</th><th align="left" width="122">1 核</th><th align="left" width="122">4 核</th><th align="left" width="122">8 核</th><th align="left" width="122">8 核扩展效率</th><th align="left" width="304">服务端 µs/连接（1 / 4 / 8 核）</th><th align="left" width="142">客户端 µs/连接</th><th align="left" width="122">相对 K1</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K1 X25519 + ECDSA P-256</td><td align="left">4,423</td><td align="left">17,147</td><td align="left">34,033</td><td align="left">96%</td><td align="left">226 / 228 / 227</td><td align="left">374</td><td align="left">1.00</td></tr>
@@ -94,7 +94,7 @@ test/pqc_baseline/compare_results.py results/<旧>/results.csv results/<新>/res
 
 <table width="100%">
 <thead>
-<tr><th align="left">套件</th><th align="right">1 核</th><th align="right">4 核</th><th align="right">8 核</th></tr>
+<tr><th align="left" width="449">套件</th><th align="right" width="317">1 核</th><th align="right" width="317">4 核</th><th align="right" width="317">8 核</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">AES-128-GCM</td><td align="right">16.55</td><td align="right">62.02</td><td align="right">124.54</td></tr>
@@ -108,7 +108,7 @@ test/pqc_baseline/compare_results.py results/<旧>/results.csv results/<新>/res
 
 <table width="100%">
 <thead>
-<tr><th align="left">算法</th><th align="left">keygen / sign</th><th align="left">encaps / verify</th><th align="left">decaps / derive</th><th align="left">备注</th></tr>
+<tr><th align="left" width="193">算法</th><th align="left" width="209">keygen / sign</th><th align="left" width="257">encaps / verify</th><th align="left" width="241">decaps / derive</th><th align="left" width="499">备注</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">ML-KEM-512</td><td align="left">—</td><td align="left">18.20</td><td align="left">27.60</td><td align="left"></td></tr>
@@ -125,7 +125,7 @@ test/pqc_baseline/compare_results.py results/<旧>/results.csv results/<新>/res
 
 <table width="100%">
 <thead>
-<tr><th align="left">算法 / 实现</th><th align="left">吞吐</th><th align="left">每字节</th></tr>
+<tr><th align="left" width="671">算法 / 实现</th><th align="left" width="499">吞吐</th><th align="left" width="230">每字节</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">SM4-GCM，铜锁 C 实现（16 KB 块）</td><td align="left">0.867 Gbit/s（108.4 MB/s）</td><td align="left">9.22 ns/B</td></tr>
@@ -142,7 +142,7 @@ QAT_SW 场景，K5 / K6（curveSM2MLKEM768）在 QAT_Engine 的 EC keymgmt 下�
 
 <table width="100%">
 <thead>
-<tr><th align="left">项目</th><th align="left">1 核</th><th align="left">4 核</th><th align="left">8 核</th></tr>
+<tr><th align="left" width="638">项目</th><th align="left" width="268">1 核</th><th align="left" width="247">4 核</th><th align="left" width="247">8 核</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K1 新建（次/秒）</td><td align="left">3,660</td><td align="left">14,192</td><td align="left">28,111</td></tr>
@@ -163,7 +163,7 @@ QAT_SW 场景，K5 / K6（curveSM2MLKEM768）在 QAT_Engine 的 EC keymgmt 下�
 
 <table width="100%">
 <thead>
-<tr><th align="left">组合</th><th align="left">1 / 4 / 8 核新建/秒</th><th align="left">服务端 µs/连接（1 / 4 / 8 核）</th><th align="left">空载握手 p50 / p99 µs</th></tr>
+<tr><th align="left" width="432">组合</th><th align="left" width="301">1 / 4 / 8 核新建/秒</th><th align="left" width="393">服务端 µs/连接（1 / 4 / 8 核）</th><th align="left" width="275">空载握手 p50 / p99 µs</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K9 ECC-SM2-SM4-GCM-SM3（静态）</td><td align="left">3,172 / 11,082 / 10,967</td><td align="left">315 / 313 / 318</td><td align="left">1,149.6 / 1,168.2</td></tr>
@@ -180,7 +180,7 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 
 <table width="100%">
 <thead>
-<tr><th align="left">版本</th><th align="left">日期</th><th align="left">关键变化</th><th align="left">TCP A→B 发送 / 接收 Gbps（PCIe%）</th><th align="left">TCP B→A 发送 / 接收 Gbps（PCIe%）</th><th align="left">HTTPS PQC req/s（Gbps / PCIe%）</th><th align="left">HTTPS 国密 req/s（Gbps / PCIe%）</th><th align="left">引擎回环 64B p50</th><th align="left">引擎回环 8KB p50</th><th align="left">RSS 8 队列</th></tr>
+<tr><th align="left" width="90">版本</th><th align="left" width="90">日期</th><th align="left" width="428">关键变化</th><th align="left" width="160">TCP A→B 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="160">TCP B→A 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="151">HTTPS PQC req/s（Gbps / PCIe%）</th><th align="left" width="156">HTTPS 国密 req/s（Gbps / PCIe%）</th><th align="left" width="90">引擎回环 64B p50</th><th align="left" width="90">引擎回环 8KB p50</th><th align="left" width="90">RSS 8 队列</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">R26.12.03-B0023</td><td align="left">2026-12-09</td><td align="left">修复 <code>rr_arbiter</code> 队列指针越界导致的 C2H 停摆；测试仪删除后的第一版</td><td align="left">56.36 / 54.11（89.4 / 85.9）</td><td align="left">44.44 / 43.88（70.5 / 69.6）</td><td align="left">6921（58.06 / 92.1）</td><td align="left">1374（11.53 / 18.3）</td><td align="left">30.0 µs</td><td align="left">1970.9 µs</td><td align="left">1.07×</td></tr>
@@ -195,7 +195,7 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 
 <table width="100%">
 <thead>
-<tr><th align="left">版本</th><th align="left">64 B</th><th align="left">512 B</th><th align="left">4 KB</th><th align="left">8 KB</th></tr>
+<tr><th align="left" width="191">版本</th><th align="left" width="270">64 B</th><th align="left" width="270">512 B</th><th align="left" width="302">4 KB</th><th align="left" width="366">8 KB</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">B0023</td><td align="left">30.0 µs（37.1）</td><td align="left">136.9 µs（146.2）</td><td align="left">995.5 µs（1,101.2）</td><td align="left">1,970.9 µs（2,080.8）</td></tr>
@@ -285,7 +285,7 @@ docs/                          板卡手册、寄存器表、flash 分区与多�
 
 <table width="100%">
 <thead>
-<tr><th align="left">目录</th><th align="left">上游</th><th align="left">版本</th><th align="left">许可证</th></tr>
+<tr><th align="left" width="314">目录</th><th align="left" width="301">上游</th><th align="left" width="484">版本</th><th align="left" width="301">许可证</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><code>Tongsuo/</code></td><td align="left"><a href="https://github.com/Tongsuo-Project/Tongsuo">Tongsuo</a></td><td align="left">8.5.0（OpenSSL 3.5.4）</td><td align="left">Apache-2.0</td></tr>
@@ -318,7 +318,7 @@ FPGA 工程用 Vivado 2026.2 打开对应的 `.xpr` 直接编译：`code/vivado/
 
 <table width="100%">
 <thead>
-<tr><th align="left">脚本</th><th align="left">用途</th></tr>
+<tr><th align="left" width="258">脚本</th><th align="left" width="1142">用途</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><code>yuansec_install.sh</code></td><td align="left">编译依赖安装，按 <code>base</code> / <code>github</code> / <code>kernel</code> / <code>test</code> 分组</td></tr>
@@ -336,7 +336,7 @@ PQC 卸载分六个阶段推进，当前 P0–P3 已完成，P4 进行中：
 
 <table width="100%">
 <thead>
-<tr><th align="left">阶段</th><th align="left">内容</th><th align="left">状态</th></tr>
+<tr><th align="left" width="107">阶段</th><th align="left" width="509">内容</th><th align="left" width="784">状态</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">P0 环境与基线</td><td align="left">铜锁编译；基线测试体系（无 QAT / AVX-512 / QAT / FPGA 六个场景）；纯软件基准</td><td align="left">纯软件、AVX-512 两个场景已完成；QAT 场景待确认</td></tr>

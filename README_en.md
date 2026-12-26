@@ -27,7 +27,7 @@ Two boards are supported, both on AMD Virtex UltraScale+ VU3P with the OpenNIC s
 
 <table width="100%">
 <thead>
-<tr><th align="left">Model</th><th align="left">Name</th><th align="left">Interface</th><th align="left">Image prefix</th></tr>
+<tr><th align="left" width="296">Model</th><th align="left" width="256">Name</th><th align="left" width="592">Interface</th><th align="left" width="256">Image prefix</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><b>YuanNIC-NM100-A</b></td><td align="left"><code>YN2X100GVU3PA</code></td><td align="left">2 × 100G QSFP28 (CMAC, RS-FEC)</td><td align="left"><code>YN2X100GVU3PA</code></td></tr>
@@ -74,7 +74,7 @@ Every connection performs a full TLS 1.3 handshake.
 
 <table width="100%">
 <thead>
-<tr><th align="left">Combination</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th><th align="left">8-core scaling</th><th align="left">Server µs/connection (1 / 4 / 8)</th><th align="left">Client µs/connection</th><th align="left">Relative to K1</th></tr>
+<tr><th align="left" width="317">Combination</th><th align="left" width="112">1 core</th><th align="left" width="112">4 cores</th><th align="left" width="112">8 cores</th><th align="left" width="131">8-core scaling</th><th align="left" width="299">Server µs/connection (1 / 4 / 8)</th><th align="left" width="187">Client µs/connection</th><th align="left" width="131">Relative to K1</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K1 X25519 + ECDSA P-256</td><td align="left">4,423</td><td align="left">17,147</td><td align="left">34,033</td><td align="left">96%</td><td align="left">226 / 228 / 227</td><td align="left">374</td><td align="left">1.00</td></tr>
@@ -94,7 +94,7 @@ Unloaded handshake latency (1 core, client validates the certificate chain): K3 
 
 <table width="100%">
 <thead>
-<tr><th align="left">Suite</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th></tr>
+<tr><th align="left" width="449">Suite</th><th align="left" width="317">1 core</th><th align="left" width="317">4 cores</th><th align="left" width="317">8 cores</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">AES-128-GCM</td><td align="left">16.55</td><td align="left">62.02</td><td align="left">124.54</td></tr>
@@ -108,7 +108,7 @@ Unloaded handshake latency (1 core, client validates the certificate chain): K3 
 
 <table width="100%">
 <thead>
-<tr><th align="left">Algorithm</th><th align="left">keygen / sign</th><th align="left">encaps / verify</th><th align="left">decaps / derive</th><th align="left">Note</th></tr>
+<tr><th align="left" width="156">Algorithm</th><th align="left" width="169">keygen / sign</th><th align="left" width="194">encaps / verify</th><th align="left" width="194">decaps / derive</th><th align="left" width="687">Note</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">ML-KEM-512</td><td align="left">—</td><td align="left">18.20</td><td align="left">27.60</td><td align="left"></td></tr>
@@ -125,7 +125,7 @@ Unloaded handshake latency (1 core, client validates the certificate chain): K3 
 
 <table width="100%">
 <thead>
-<tr><th align="left">Algorithm / implementation</th><th align="left">Throughput</th><th align="left">Per byte</th></tr>
+<tr><th align="left" width="783">Algorithm / implementation</th><th align="left" width="417">Throughput</th><th align="left" width="200">Per byte</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">SM4-GCM, Tongsuo C implementation (16 KB block)</td><td align="left">0.867 Gbit/s (108.4 MB/s)</td><td align="left">9.22 ns/B</td></tr>
@@ -142,7 +142,7 @@ QAT_SW scenario; K5 / K6 (curveSM2MLKEM768) are incompatible with the QAT_Engine
 
 <table width="100%">
 <thead>
-<tr><th align="left">Item</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th></tr>
+<tr><th align="left" width="690">Item</th><th align="left" width="249">1 core</th><th align="left" width="230">4 cores</th><th align="left" width="230">8 cores</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K1 new connections (/s)</td><td align="left">3,660</td><td align="left">14,192</td><td align="left">28,111</td></tr>
@@ -163,7 +163,7 @@ NTLSv1.1 with dual certificates; client is 6 single-thread wrk processes (CPUs 1
 
 <table width="100%">
 <thead>
-<tr><th align="left">Combination</th><th align="left">New connections/s (1 / 4 / 8 cores)</th><th align="left">Server µs/connection (1 / 4 / 8)</th><th align="left">Unloaded handshake p50 / p99 µs</th></tr>
+<tr><th align="left" width="361">Combination</th><th align="left" width="371">New connections/s (1 / 4 / 8 cores)</th><th align="left" width="339">Server µs/connection (1 / 4 / 8)</th><th align="left" width="329">Unloaded handshake p50 / p99 µs</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">K9 ECC-SM2-SM4-GCM-SM3 (static)</td><td align="left">3,172 / 11,082 / 10,967</td><td align="left">315 / 313 / 318</td><td align="left">1,149.6 / 1,168.2</td></tr>
@@ -180,7 +180,7 @@ NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over th
 
 <table width="100%">
 <thead>
-<tr><th align="left">Release</th><th align="left">Date</th><th align="left">Key change</th><th align="left">TCP A→B TX / RX Gbit/s (PCIe%)</th><th align="left">TCP B→A TX / RX Gbit/s (PCIe%)</th><th align="left">HTTPS PQC req/s (Gbit/s / PCIe%)</th><th align="left">HTTPS SM req/s (Gbit/s / PCIe%)</th><th align="left">Engine loopback 64B p50</th><th align="left">Engine loopback 8KB p50</th><th align="left">RSS 8 queues</th></tr>
+<tr><th align="left" width="90">Release</th><th align="left" width="90">Date</th><th align="left" width="507">Key change</th><th align="left" width="129">TCP A→B TX / RX Gbit/s (PCIe%)</th><th align="left" width="129">TCP B→A TX / RX Gbit/s (PCIe%)</th><th align="left" width="137">HTTPS PQC req/s (Gbit/s / PCIe%)</th><th align="left" width="133">HTTPS SM req/s (Gbit/s / PCIe%)</th><th align="left" width="99">Engine loopback 64B p50</th><th align="left" width="99">Engine loopback 8KB p50</th><th align="left" width="90">RSS 8 queues</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">R26.12.03-B0023</td><td align="left">2026-12-09</td><td align="left">Fixed the C2H stall caused by the <code>rr_arbiter</code> queue-pointer overrun; first release after the traffic tester was removed</td><td align="left">56.36 / 54.11 (89.4 / 85.9)</td><td align="left">44.44 / 43.88 (70.5 / 69.6)</td><td align="left">6921 (58.06 / 92.1)</td><td align="left">1374 (11.53 / 18.3)</td><td align="left">30.0 µs</td><td align="left">1970.9 µs</td><td align="left">1.07×</td></tr>
@@ -195,7 +195,7 @@ Engine PIO loopback per release (p50, p99 in parentheses):
 
 <table width="100%">
 <thead>
-<tr><th align="left">Release</th><th align="left">64 B</th><th align="left">512 B</th><th align="left">4 KB</th><th align="left">8 KB</th></tr>
+<tr><th align="left" width="200">Release</th><th align="left" width="267">64 B</th><th align="left" width="267">512 B</th><th align="left" width="300">4 KB</th><th align="left" width="367">8 KB</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">B0023</td><td align="left">30.0 µs (37.1)</td><td align="left">136.9 µs (146.2)</td><td align="left">995.5 µs (1,101.2)</td><td align="left">1,970.9 µs (2,080.8)</td></tr>
@@ -290,7 +290,7 @@ Third-party sources under `code/github/` are kept unmodified and built out-of-tr
 
 <table width="100%">
 <thead>
-<tr><th align="left">Directory</th><th align="left">Upstream</th><th align="left">Version</th><th align="left">License</th></tr>
+<tr><th align="left" width="320">Directory</th><th align="left" width="307">Upstream</th><th align="left" width="467">Version</th><th align="left" width="307">License</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><code>Tongsuo/</code></td><td align="left"><a href="https://github.com/Tongsuo-Project/Tongsuo">Tongsuo</a></td><td align="left">8.5.0 (OpenSSL 3.5.4)</td><td align="left">Apache-2.0</td></tr>
@@ -323,7 +323,7 @@ Scripts under `deploy/`:
 
 <table width="100%">
 <thead>
-<tr><th align="left">Script</th><th align="left">Purpose</th></tr>
+<tr><th align="left" width="193">Script</th><th align="left" width="1207">Purpose</th></tr>
 </thead>
 <tbody>
 <tr><td align="left"><code>yuansec_install.sh</code></td><td align="left">dependency install, grouped as <code>base</code> / <code>github</code> / <code>kernel</code> / <code>test</code></td></tr>
@@ -341,7 +341,7 @@ PQC offload proceeds in six stages; P0–P3 are complete and P4 is in progress:
 
 <table width="100%">
 <thead>
-<tr><th align="left">Stage</th><th align="left">Content</th><th align="left">Status</th></tr>
+<tr><th align="left" width="120">Stage</th><th align="left" width="539">Content</th><th align="left" width="740">Status</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">P0 Environment and baseline</td><td align="left">Tongsuo build; baseline framework (six scenarios: no QAT / AVX-512 / QAT / FPGA and combinations); pure software baseline</td><td align="left">Pure software and AVX-512 baselines done; QAT scenario to be confirmed</td></tr>
