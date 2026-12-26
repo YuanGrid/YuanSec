@@ -25,10 +25,15 @@ YuanSec is the open-source post-quantum cryptography (PQC) hardware offload proj
 
 Two boards are supported, both on AMD Virtex UltraScale+ VU3P with the OpenNIC shell; PQC offload targets NM100-A first.
 
-| Model | Name | Interface | Image prefix |
-|---|---|---|---|
-| **YuanNIC-NM100-A** | `YN2X100GVU3PA` | 2 × 100G QSFP28 (CMAC, RS-FEC) | `YN2X100GVU3PA` |
-| **YuanNIC-NM40-B** | `YN4X010GVU3PB` | 4 × 10G SFP+ | `YN4X010GVU3PB` |
+<table width="100%">
+<thead>
+<tr><th align="left">Model</th><th align="left">Name</th><th align="left">Interface</th><th align="left">Image prefix</th></tr>
+</thead>
+<tbody>
+<tr><td align="left"><b>YuanNIC-NM100-A</b></td><td align="left"><code>YN2X100GVU3PA</code></td><td align="left">2 × 100G QSFP28 (CMAC, RS-FEC)</td><td align="left"><code>YN2X100GVU3PA</code></td></tr>
+<tr><td align="left"><b>YuanNIC-NM40-B</b></td><td align="left"><code>YN4X010GVU3PB</code></td><td align="left">4 × 10G SFP+</td><td align="left"><code>YN4X010GVU3PB</code></td></tr>
+</tbody>
+</table>
 
 ## Baseline performance
 
@@ -67,47 +72,67 @@ test/pqc_baseline/compare_results.py results/<old>/results.csv results/<new>/res
 
 Every connection performs a full TLS 1.3 handshake.
 
-| Combination | 1 core | 4 cores | 8 cores | 8-core scaling | Server µs/connection (1 / 4 / 8) | Client µs/connection | Relative to K1 |
-|---|---|---|---|---|---|---|---|
-| K1 X25519 + ECDSA P-256 | 4,423 | 17,147 | 34,033 | 96% | 226 / 228 / 227 | 374 | 1.00 |
-| K2 X25519MLKEM768 + ECDSA P-256 | 3,521 | 13,698 | 27,041 | 96% | 284 / 287 / 286 | 478 | 0.80 |
-| K3 X25519MLKEM768 + ML-DSA-65 | 813 | 3,178 | 6,286 | 97% | 1,230 / 1,235 / 1,239 | 589 | 0.19 |
-| K4 curveSM2 + SM2 | 2,252 | 8,781 | 17,361 | 96% | 444 / 447 / 448 | 635 | 0.51 |
-| K5 curveSM2MLKEM768 + SM2 | 1,973 | 7,641 | 15,097 | 96% | 507 / 515 / 515 | 752 | 0.45 |
-| K6 curveSM2MLKEM768 + ML-DSA-65 | 671 | 2,588 | 5,144 | 96% | 1,493 / 1,511 / 1,513 | 894 | 0.15 |
-| K7 SecP256r1MLKEM768 + ECDSA P-256 | 3,157 | 12,369 | 24,422 | 97% | 317 / 318 / 319 | 514 | 0.72 |
-| K8 X25519 + RSA-2048 | 1,804 | 6,933 | 13,403 | 93% | 555 / 566 / 580 | 307 | 0.40 |
+<table width="100%">
+<thead>
+<tr><th align="left">Combination</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th><th align="left">8-core scaling</th><th align="left">Server µs/connection (1 / 4 / 8)</th><th align="left">Client µs/connection</th><th align="left">Relative to K1</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">K1 X25519 + ECDSA P-256</td><td align="left">4,423</td><td align="left">17,147</td><td align="left">34,033</td><td align="left">96%</td><td align="left">226 / 228 / 227</td><td align="left">374</td><td align="left">1.00</td></tr>
+<tr><td align="left">K2 X25519MLKEM768 + ECDSA P-256</td><td align="left">3,521</td><td align="left">13,698</td><td align="left">27,041</td><td align="left">96%</td><td align="left">284 / 287 / 286</td><td align="left">478</td><td align="left">0.80</td></tr>
+<tr><td align="left">K3 X25519MLKEM768 + ML-DSA-65</td><td align="left">813</td><td align="left">3,178</td><td align="left">6,286</td><td align="left">97%</td><td align="left">1,230 / 1,235 / 1,239</td><td align="left">589</td><td align="left">0.19</td></tr>
+<tr><td align="left">K4 curveSM2 + SM2</td><td align="left">2,252</td><td align="left">8,781</td><td align="left">17,361</td><td align="left">96%</td><td align="left">444 / 447 / 448</td><td align="left">635</td><td align="left">0.51</td></tr>
+<tr><td align="left">K5 curveSM2MLKEM768 + SM2</td><td align="left">1,973</td><td align="left">7,641</td><td align="left">15,097</td><td align="left">96%</td><td align="left">507 / 515 / 515</td><td align="left">752</td><td align="left">0.45</td></tr>
+<tr><td align="left">K6 curveSM2MLKEM768 + ML-DSA-65</td><td align="left">671</td><td align="left">2,588</td><td align="left">5,144</td><td align="left">96%</td><td align="left">1,493 / 1,511 / 1,513</td><td align="left">894</td><td align="left">0.15</td></tr>
+<tr><td align="left">K7 SecP256r1MLKEM768 + ECDSA P-256</td><td align="left">3,157</td><td align="left">12,369</td><td align="left">24,422</td><td align="left">97%</td><td align="left">317 / 318 / 319</td><td align="left">514</td><td align="left">0.72</td></tr>
+<tr><td align="left">K8 X25519 + RSA-2048</td><td align="left">1,804</td><td align="left">6,933</td><td align="left">13,403</td><td align="left">93%</td><td align="left">555 / 566 / 580</td><td align="left">307</td><td align="left">0.40</td></tr>
+</tbody>
+</table>
 
 Unloaded handshake latency (1 core, client validates the certificate chain): K3 p50 1,585 µs / p99 4,407 µs.
 
 #### HTTPS throughput (keep-alive, Gbit/s)
 
-| Suite | 1 core | 4 cores | 8 cores |
-|---|---|---|---|
-| AES-128-GCM | 16.55 | 62.02 | 124.54 |
-| AES-256-GCM | 16.18 | 60.64 | 120.77 |
-| ChaCha20-Poly1305 | 10.92 | 41.31 | 83.09 |
-| SM4-GCM | 0.83 | 3.32 | 6.64 |
+<table width="100%">
+<thead>
+<tr><th align="left">Suite</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">AES-128-GCM</td><td align="left">16.55</td><td align="left">62.02</td><td align="left">124.54</td></tr>
+<tr><td align="left">AES-256-GCM</td><td align="left">16.18</td><td align="left">60.64</td><td align="left">120.77</td></tr>
+<tr><td align="left">ChaCha20-Poly1305</td><td align="left">10.92</td><td align="left">41.31</td><td align="left">83.09</td></tr>
+<tr><td align="left">SM4-GCM</td><td align="left">0.83</td><td align="left">3.32</td><td align="left">6.64</td></tr>
+</tbody>
+</table>
 
 #### Primitive latency (single core, Tongsuo 8.5.0 pure software, µs/op)
 
-| Algorithm | keygen / sign | encaps / verify | decaps / derive | Note |
-|---|---|---|---|---|
-| ML-KEM-512 | — | 18.20 | 27.60 | |
-| ML-KEM-768 | 41.2 | 23.40 | 36.30 | keygen is the software value from the `fpga` comparison |
-| ML-KEM-1024 | — | 31.00 | 47.60 | |
-| ML-DSA-65 | 975 | — | — | sign |
-| SM2 | 84.00 (sign) | 166.40 (verify) | 123.00 (ECDH) | |
-| ECDSA-P256 | 27.90 (sign) | 84.00 (verify) | — | |
-| X25519 | — | — | 39.30 | derive |
+<table width="100%">
+<thead>
+<tr><th align="left">Algorithm</th><th align="left">keygen / sign</th><th align="left">encaps / verify</th><th align="left">decaps / derive</th><th align="left">Note</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">ML-KEM-512</td><td align="left">—</td><td align="left">18.20</td><td align="left">27.60</td><td align="left"></td></tr>
+<tr><td align="left">ML-KEM-768</td><td align="left">41.2</td><td align="left">23.40</td><td align="left">36.30</td><td align="left">keygen is the software value from the <code>fpga</code> comparison</td></tr>
+<tr><td align="left">ML-KEM-1024</td><td align="left">—</td><td align="left">31.00</td><td align="left">47.60</td><td align="left"></td></tr>
+<tr><td align="left">ML-DSA-65</td><td align="left">975</td><td align="left">—</td><td align="left">—</td><td align="left">sign</td></tr>
+<tr><td align="left">SM2</td><td align="left">84.00 (sign)</td><td align="left">166.40 (verify)</td><td align="left">123.00 (ECDH)</td><td align="left"></td></tr>
+<tr><td align="left">ECDSA-P256</td><td align="left">27.90 (sign)</td><td align="left">84.00 (verify)</td><td align="left">—</td><td align="left"></td></tr>
+<tr><td align="left">X25519</td><td align="left">—</td><td align="left">—</td><td align="left">39.30</td><td align="left">derive</td></tr>
+</tbody>
+</table>
 
 #### SM4 / SM3 single-core baseline
 
-| Algorithm / implementation | Throughput | Per byte |
-|---|---|---|
-| SM4-GCM, Tongsuo C implementation (16 KB block) | 0.867 Gbit/s (108.4 MB/s) | 9.22 ns/B |
-| SM3, Tongsuo C implementation (16 KB block) | 2.43 Gbit/s (303.2 MB/s) | 3.30 ns/B |
-| AES-128-GCM, Tongsuo (16 KB block, reference) | 106 Gbit/s (13.21 GB/s) | 0.075 ns/B |
+<table width="100%">
+<thead>
+<tr><th align="left">Algorithm / implementation</th><th align="left">Throughput</th><th align="left">Per byte</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">SM4-GCM, Tongsuo C implementation (16 KB block)</td><td align="left">0.867 Gbit/s (108.4 MB/s)</td><td align="left">9.22 ns/B</td></tr>
+<tr><td align="left">SM3, Tongsuo C implementation (16 KB block)</td><td align="left">2.43 Gbit/s (303.2 MB/s)</td><td align="left">3.30 ns/B</td></tr>
+<tr><td align="left">AES-128-GCM, Tongsuo (16 KB block, reference)</td><td align="left">106 Gbit/s (13.21 GB/s)</td><td align="left">0.075 ns/B</td></tr>
+</tbody>
+</table>
 
 Single-core SM4 implementation comparison (16 KB): Tongsuo C ECB / CBC / CTR / GCM reaches 0.78–0.89 Gbit/s; kernel `sm4-aesni-avx2` reaches about 4.4 Gbit/s for CTR / CBC decrypt and 3.3 Gbit/s for GCM (8 KB); the 16-way AVX-512+GFNI implementation in cryptography-primitives 2.4.0 reaches 18.0 Gbit/s for GCM (1.1 Gbit/s with only one message in flight). CBC encryption cannot be parallelized and every implementation stays at 0.54–0.78 Gbit/s.
 
@@ -115,26 +140,36 @@ Single-core SM4 implementation comparison (16 KB): Tongsuo C ECB / CBC / CTR / G
 
 QAT_SW scenario; K5 / K6 (curveSM2MLKEM768) are incompatible with the QAT_Engine EC keymgmt and were not measured.
 
-| Item | 1 core | 4 cores | 8 cores |
-|---|---|---|---|
-| K1 new connections (/s) | 3,660 | 14,192 | 28,111 |
-| K2 new connections (/s) | 3,171 | 12,386 | 24,227 |
-| K3 new connections (/s) | 1,779 | 6,935 | 13,668 |
-| K3 server µs/connection | 563 | 567 | 567 |
-| AES-128-GCM throughput (Gbit/s) | 16.24 | 61.29 | 121.64 |
-| SM4-GCM throughput (Gbit/s) | 0.83 | 3.31 | 6.62 |
-| ML-KEM-768 encaps (µs) | 25.4 | — | — |
-| ML-DSA-65 sign (µs) | 260 | — | — |
-| K3 unloaded handshake p50 / p99 (µs) | 1,045 / 1,597 | — | — |
+<table width="100%">
+<thead>
+<tr><th align="left">Item</th><th align="left">1 core</th><th align="left">4 cores</th><th align="left">8 cores</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">K1 new connections (/s)</td><td align="left">3,660</td><td align="left">14,192</td><td align="left">28,111</td></tr>
+<tr><td align="left">K2 new connections (/s)</td><td align="left">3,171</td><td align="left">12,386</td><td align="left">24,227</td></tr>
+<tr><td align="left">K3 new connections (/s)</td><td align="left">1,779</td><td align="left">6,935</td><td align="left">13,668</td></tr>
+<tr><td align="left">K3 server µs/connection</td><td align="left">563</td><td align="left">567</td><td align="left">567</td></tr>
+<tr><td align="left">AES-128-GCM throughput (Gbit/s)</td><td align="left">16.24</td><td align="left">61.29</td><td align="left">121.64</td></tr>
+<tr><td align="left">SM4-GCM throughput (Gbit/s)</td><td align="left">0.83</td><td align="left">3.31</td><td align="left">6.62</td></tr>
+<tr><td align="left">ML-KEM-768 encaps (µs)</td><td align="left">25.4</td><td align="left">—</td><td align="left">—</td></tr>
+<tr><td align="left">ML-DSA-65 sign (µs)</td><td align="left">260</td><td align="left">—</td><td align="left">—</td></tr>
+<tr><td align="left">K3 unloaded handshake p50 / p99 (µs)</td><td align="left">1,045 / 1,597</td><td align="left">—</td><td align="left">—</td></tr>
+</tbody>
+</table>
 
 ### Chinese TLCP (K9 / K10, 2026-12-11)
 
 NTLSv1.1 with dual certificates; client is 6 single-thread wrk processes (CPUs 10–15); same machine and software as above (measured in a 16-core window).
 
-| Combination | New connections/s (1 / 4 / 8 cores) | Server µs/connection (1 / 4 / 8) | Unloaded handshake p50 / p99 µs |
-|---|---|---|---|
-| K9 ECC-SM2-SM4-GCM-SM3 (static) | 3,172 / 11,082 / 10,967 | 315 / 313 / 318 | 1,149.6 / 1,168.2 |
-| K10 ECDHE-SM2-SM4-GCM-SM3 (mutual) | 856 / 3,378 / 6,620 | 1,170 / 1,181 / 1,189 | 2,538.5 / 2,568.9 |
+<table width="100%">
+<thead>
+<tr><th align="left">Combination</th><th align="left">New connections/s (1 / 4 / 8 cores)</th><th align="left">Server µs/connection (1 / 4 / 8)</th><th align="left">Unloaded handshake p50 / p99 µs</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">K9 ECC-SM2-SM4-GCM-SM3 (static)</td><td align="left">3,172 / 11,082 / 10,967</td><td align="left">315 / 313 / 318</td><td align="left">1,149.6 / 1,168.2</td></tr>
+<tr><td align="left">K10 ECDHE-SM2-SM4-GCM-SM3 (mutual)</td><td align="left">856 / 3,378 / 6,620</td><td align="left">1,170 / 1,181 / 1,189</td><td align="left">2,538.5 / 2,568.9</td></tr>
+</tbody>
+</table>
 
 K9 at 8 cores is limited by the 6 client cores (server CPU only 44%); compare multi-core numbers by server µs/connection.
 
@@ -143,23 +178,33 @@ K9 at 8 cores is limited by the 6 client cores (server CPU only 44%); compare mu
 `deploy/yuansec_perf_test.sh -l standard --mode engine`, 30 s per point, cores pinned; results go to `deploy/results/<run_id>/` (`summary.md` + `results.csv` + `env.txt`).
 NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over the two 100G ports connected back-to-back by fibre (real CMAC traffic); PCIe% = 2 × unidirectional / 126.03 Gbit/s. HTTPS: nginx + Tongsuo, 1 MiB response, wrk keep-alive. Engine loopback: `/dev/yuanpqc` PIO synchronous ioctl, 1000 iterations.
 
-| Release | Date | Key change | TCP A→B TX / RX Gbit/s (PCIe%) | TCP B→A TX / RX Gbit/s (PCIe%) | HTTPS PQC req/s (Gbit/s / PCIe%) | HTTPS SM req/s (Gbit/s / PCIe%) | Engine loopback 64B p50 | Engine loopback 8KB p50 | RSS 8 queues |
-|---|---|---|---|---|---|---|---|---|---|
-| R26.12.03-B0023 | 2026-12-09 | Fixed the C2H stall caused by the `rr_arbiter` queue-pointer overrun; first release after the traffic tester was removed | 56.36 / 54.11 (89.4 / 85.9) | 44.44 / 43.88 (70.5 / 69.6) | 6921 (58.06 / 92.1) | 1374 (11.53 / 18.3) | 30.0 µs | 1970.9 µs | 1.07× |
-| R26.12.04-B0030 | 2026-12-22 | Engine RTL timing fixes (WNS +0.020); engine completion interrupt shares the PF0 user vector (queue vectors stay at 8) | 42.24 / 41.39 (67.0 / 65.7) | 48.31 / 47.23 (76.7 / 75.0) | 6139 (51.5 / 81.7) | 1363 (11.43 / 18.1) | 27.4 µs | 1984.1 µs | 1.10× |
-| R26.12.04-B0031 | 2026-12-23 | Engine interrupt wired to QDMA + ML-KEM on the 16-lane engine; async provider; ML-KEM ACVP passed on board | 54.31 / 52.64 (86.2 / 83.5) | 52.81 / 48.50 (83.8 / 77.0) | 6687 (56.09 / 89.0) | 1365 (11.45 / 18.2) | 27.82 µs | 1981.84 µs | 1.02× |
-| R26.12.04-B0033 | 2026-12-24 | Ring controller in the full image for the first time; WNS +0.024 / WHS +0.010 | 53.58 / 53.13 (85.0 / 84.3) | 49.15 / 48.43 (78.0 / 76.9) | 6698 (56.19 / 89.2) | 1366 (11.46 / 18.2) | 27.80 µs | 1981.11 µs | 1.08× |
-| R26.12.04-B0035 | 2026-12-25 | Ring data path wired into the top level; WNS +0.015 / WHS +0.010; driver polling optimization | 52.27 / 50.45 (82.9 / 80.1) | 49.03 / 46.88 (77.8 / 74.4) | 6671 (55.96 / 88.8) | 1362 (11.43 / 18.1) | 21.06 µs | 1978.18 µs | 1.07× |
+<table width="100%">
+<thead>
+<tr><th align="left">Release</th><th align="left">Date</th><th align="left">Key change</th><th align="left">TCP A→B TX / RX Gbit/s (PCIe%)</th><th align="left">TCP B→A TX / RX Gbit/s (PCIe%)</th><th align="left">HTTPS PQC req/s (Gbit/s / PCIe%)</th><th align="left">HTTPS SM req/s (Gbit/s / PCIe%)</th><th align="left">Engine loopback 64B p50</th><th align="left">Engine loopback 8KB p50</th><th align="left">RSS 8 queues</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">R26.12.03-B0023</td><td align="left">2026-12-09</td><td align="left">Fixed the C2H stall caused by the <code>rr_arbiter</code> queue-pointer overrun; first release after the traffic tester was removed</td><td align="left">56.36 / 54.11 (89.4 / 85.9)</td><td align="left">44.44 / 43.88 (70.5 / 69.6)</td><td align="left">6921 (58.06 / 92.1)</td><td align="left">1374 (11.53 / 18.3)</td><td align="left">30.0 µs</td><td align="left">1970.9 µs</td><td align="left">1.07×</td></tr>
+<tr><td align="left">R26.12.04-B0030</td><td align="left">2026-12-22</td><td align="left">Engine RTL timing fixes (WNS +0.020); engine completion interrupt shares the PF0 user vector (queue vectors stay at 8)</td><td align="left">42.24 / 41.39 (67.0 / 65.7)</td><td align="left">48.31 / 47.23 (76.7 / 75.0)</td><td align="left">6139 (51.5 / 81.7)</td><td align="left">1363 (11.43 / 18.1)</td><td align="left">27.4 µs</td><td align="left">1984.1 µs</td><td align="left">1.10×</td></tr>
+<tr><td align="left">R26.12.04-B0031</td><td align="left">2026-12-23</td><td align="left">Engine interrupt wired to QDMA + ML-KEM on the 16-lane engine; async provider; ML-KEM ACVP passed on board</td><td align="left">54.31 / 52.64 (86.2 / 83.5)</td><td align="left">52.81 / 48.50 (83.8 / 77.0)</td><td align="left">6687 (56.09 / 89.0)</td><td align="left">1365 (11.45 / 18.2)</td><td align="left">27.82 µs</td><td align="left">1981.84 µs</td><td align="left">1.02×</td></tr>
+<tr><td align="left">R26.12.04-B0033</td><td align="left">2026-12-24</td><td align="left">Ring controller in the full image for the first time; WNS +0.024 / WHS +0.010</td><td align="left">53.58 / 53.13 (85.0 / 84.3)</td><td align="left">49.15 / 48.43 (78.0 / 76.9)</td><td align="left">6698 (56.19 / 89.2)</td><td align="left">1366 (11.46 / 18.2)</td><td align="left">27.80 µs</td><td align="left">1981.11 µs</td><td align="left">1.08×</td></tr>
+<tr><td align="left">R26.12.04-B0035</td><td align="left">2026-12-25</td><td align="left">Ring data path wired into the top level; WNS +0.015 / WHS +0.010; driver polling optimization</td><td align="left">52.27 / 50.45 (82.9 / 80.1)</td><td align="left">49.03 / 46.88 (77.8 / 74.4)</td><td align="left">6671 (55.96 / 88.8)</td><td align="left">1362 (11.43 / 18.1)</td><td align="left">21.06 µs</td><td align="left">1978.18 µs</td><td align="left">1.07×</td></tr>
+</tbody>
+</table>
 
 Engine PIO loopback per release (p50, p99 in parentheses):
 
-| Release | 64 B | 512 B | 4 KB | 8 KB |
-|---|---|---|---|---|
-| B0023 | 30.0 µs (37.1) | 136.9 µs (146.2) | 995.5 µs (1,101.2) | 1,970.9 µs (2,080.8) |
-| B0030 | 27.4 µs | — | — | 1,984.1 µs |
-| B0031 | 27.82 µs (28.11) | 135.34 µs | 998.12 µs | 1,981.84 µs (1,994.83) |
-| B0033 | 27.80 µs (28.08) | 134.72 µs | 998.52 µs | 1,981.11 µs (1,989.47) |
-| B0035 | 21.06 µs (21.53) | 133.82 µs | 991.72 µs | 1,978.18 µs (1,986.14) |
+<table width="100%">
+<thead>
+<tr><th align="left">Release</th><th align="left">64 B</th><th align="left">512 B</th><th align="left">4 KB</th><th align="left">8 KB</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">B0023</td><td align="left">30.0 µs (37.1)</td><td align="left">136.9 µs (146.2)</td><td align="left">995.5 µs (1,101.2)</td><td align="left">1,970.9 µs (2,080.8)</td></tr>
+<tr><td align="left">B0030</td><td align="left">27.4 µs</td><td align="left">—</td><td align="left">—</td><td align="left">1,984.1 µs</td></tr>
+<tr><td align="left">B0031</td><td align="left">27.82 µs (28.11)</td><td align="left">135.34 µs</td><td align="left">998.12 µs</td><td align="left">1,981.84 µs (1,994.83)</td></tr>
+<tr><td align="left">B0033</td><td align="left">27.80 µs (28.08)</td><td align="left">134.72 µs</td><td align="left">998.52 µs</td><td align="left">1,981.11 µs (1,989.47)</td></tr>
+<tr><td align="left">B0035</td><td align="left">21.06 µs (21.53)</td><td align="left">133.82 µs</td><td align="left">991.72 µs</td><td align="left">1,978.18 µs (1,986.14)</td></tr>
+</tbody>
+</table>
 
 B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. ML-KEM-768 on the FPGA PIO path (`fpga` scenario, yuanpqc device backend) keygen / encaps / decaps in µs: B0031 775.9 / 345.8 / 245.6, B0033 777.1 / 346.2 / 246.8, B0035 772.3 / 341.2 / 242.8 (pure software 41.2 / 23.4 / 36.4); the PIO bottleneck is the host reading the BAR2 output buffer 32 bits at a time, and the ring / DMA path still awaits on-board measurement.
 
@@ -243,17 +288,22 @@ docs/                          board manual, register map, flash partition and m
 
 Third-party sources under `code/github/` are kept unmodified and built out-of-tree; each keeps its own license:
 
-| Directory | Upstream | Version | License |
-|---|---|---|---|
-| `Tongsuo/` | [Tongsuo](https://github.com/Tongsuo-Project/Tongsuo) | 8.5.0 (OpenSSL 3.5.4) | Apache-2.0 |
-| `nginx/` | [nginx](https://github.com/nginx/nginx) | 1.30.8 | BSD-2-Clause |
-| `wrk/` | [wrk](https://github.com/wg/wrk) | `a211dd5` | Modified Apache-2.0 |
-| `intel-ipsec-mb/` | [intel-ipsec-mb](https://github.com/intel/intel-ipsec-mb) | v3.0.0 | BSD-3-Clause |
-| `cryptography-primitives/` | [cryptography-primitives](https://github.com/intel/cryptography-primitives) | v2.4.0 | Apache-2.0 |
-| `QAT_Engine/` | [QAT_Engine](https://github.com/intel/QAT_Engine) | v2.3.0 | BSD-3-Clause |
-| `ACVP-Server/` | [ACVP-Server](https://github.com/usnistgov/ACVP-Server) | `v1.1.0.44` (ML-KEM / ML-DSA vectors) | NIST software notice |
-| `verilator/` | [verilator](https://github.com/verilator/verilator) | v5.046 | LGPL-3.0 / Artistic-2.0 |
-| `dpdk/` | [dpdk](https://github.com/DPDK/dpdk) | 25.11.4 | BSD-3-Clause / LGPL-2.1 |
+<table width="100%">
+<thead>
+<tr><th align="left">Directory</th><th align="left">Upstream</th><th align="left">Version</th><th align="left">License</th></tr>
+</thead>
+<tbody>
+<tr><td align="left"><code>Tongsuo/</code></td><td align="left"><a href="https://github.com/Tongsuo-Project/Tongsuo">Tongsuo</a></td><td align="left">8.5.0 (OpenSSL 3.5.4)</td><td align="left">Apache-2.0</td></tr>
+<tr><td align="left"><code>nginx/</code></td><td align="left"><a href="https://github.com/nginx/nginx">nginx</a></td><td align="left">1.30.8</td><td align="left">BSD-2-Clause</td></tr>
+<tr><td align="left"><code>wrk/</code></td><td align="left"><a href="https://github.com/wg/wrk">wrk</a></td><td align="left"><code>a211dd5</code></td><td align="left">Modified Apache-2.0</td></tr>
+<tr><td align="left"><code>intel-ipsec-mb/</code></td><td align="left"><a href="https://github.com/intel/intel-ipsec-mb">intel-ipsec-mb</a></td><td align="left">v3.0.0</td><td align="left">BSD-3-Clause</td></tr>
+<tr><td align="left"><code>cryptography-primitives/</code></td><td align="left"><a href="https://github.com/intel/cryptography-primitives">cryptography-primitives</a></td><td align="left">v2.4.0</td><td align="left">Apache-2.0</td></tr>
+<tr><td align="left"><code>QAT_Engine/</code></td><td align="left"><a href="https://github.com/intel/QAT_Engine">QAT_Engine</a></td><td align="left">v2.3.0</td><td align="left">BSD-3-Clause</td></tr>
+<tr><td align="left"><code>ACVP-Server/</code></td><td align="left"><a href="https://github.com/usnistgov/ACVP-Server">ACVP-Server</a></td><td align="left"><code>v1.1.0.44</code> (ML-KEM / ML-DSA vectors)</td><td align="left">NIST software notice</td></tr>
+<tr><td align="left"><code>verilator/</code></td><td align="left"><a href="https://github.com/verilator/verilator">verilator</a></td><td align="left">v5.046</td><td align="left">LGPL-3.0 / Artistic-2.0</td></tr>
+<tr><td align="left"><code>dpdk/</code></td><td align="left"><a href="https://github.com/DPDK/dpdk">dpdk</a></td><td align="left">25.11.4</td><td align="left">BSD-3-Clause / LGPL-2.1</td></tr>
+</tbody>
+</table>
 
 ## Getting started
 
@@ -271,27 +321,37 @@ Open the relevant `.xpr` in Vivado 2026.2 to build the FPGA images: `code/vivado
 
 Scripts under `deploy/`:
 
-| Script | Purpose |
-|---|---|
-| `yuansec_install.sh` | dependency install, grouped as `base` / `github` / `kernel` / `test` |
-| `flash_and_init.sh` | flash an image, load the driver and configure the ports |
-| `yuansec_func_test.sh` | functional test (per release): PASS / FAIL list for image, driver, link, traffic, counters, reset, interrupts, TLS handshakes |
-| `yuansec_perf_test.sh` | per-version regression baseline: direct-link throughput, engine latency and throughput, algorithm correctness, symmetric throughput |
-| `yuancli` | BAR2 register debug and maintenance commands such as `reset` |
-| `yuannic_user_build.sh` | build the user package |
+<table width="100%">
+<thead>
+<tr><th align="left">Script</th><th align="left">Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td align="left"><code>yuansec_install.sh</code></td><td align="left">dependency install, grouped as <code>base</code> / <code>github</code> / <code>kernel</code> / <code>test</code></td></tr>
+<tr><td align="left"><code>flash_and_init.sh</code></td><td align="left">flash an image, load the driver and configure the ports</td></tr>
+<tr><td align="left"><code>yuansec_func_test.sh</code></td><td align="left">functional test (per release): PASS / FAIL list for image, driver, link, traffic, counters, reset, interrupts, TLS handshakes</td></tr>
+<tr><td align="left"><code>yuansec_perf_test.sh</code></td><td align="left">per-version regression baseline: direct-link throughput, engine latency and throughput, algorithm correctness, symmetric throughput</td></tr>
+<tr><td align="left"><code>yuancli</code></td><td align="left">BAR2 register debug and maintenance commands such as <code>reset</code></td></tr>
+<tr><td align="left"><code>yuannic_user_build.sh</code></td><td align="left">build the user package</td></tr>
+</tbody>
+</table>
 
 ## Technical roadmap
 
 PQC offload proceeds in six stages; P0–P3 are complete and P4 is in progress:
 
-| Stage | Content | Status |
-|---|---|---|
-| P0 Environment and baseline | Tongsuo build; baseline framework (six scenarios: no QAT / AVX-512 / QAT / FPGA and combinations); pure software baseline | Pure software and AVX-512 baselines done; QAT scenario to be confirmed |
-| P1 Software provider | Provider skeleton in `code/pqc/` + software device model, starting with ML-KEM-768 | **Done**: yuanpqc (ML-KEM-512/768/1024) + device model; NIST ACVP vectors, hybrid-group TLS handshakes, and automatic fallback when the device is unavailable all verified |
-| P2 RTL simulation | ML-KEM / ML-DSA engines simulated with NIST ACVP vectors | **Done**: ML-KEM-512/768/1024, SM4 (ECB/CBC/CTR/GCM) and SM3 engine RTL and simulation (NIST ACVP vectors); ML-DSA engine follows in a later release |
-| P3 Board bring-up | BAR2 `0x100000` register window, driver character device, provider on real hardware | **Done**: 16 parallel lanes; ML-KEM / SM4 / SM3 verified on board; provider device backend and automatic fallback verified |
-| P4 Performance | Dedicated QDMA queues, async, batching; compared with software and QAT | In progress: ring DMA integrated into the data path (not yet measured on board); baseline test framework in place |
-| P5 Extensions | Other parameter sets, SLH-DSA, DPDK cryptodev, Linux crypto API | Not started (SM4-CCM / XTS and ML-DSA hardware integration under development) |
+<table width="100%">
+<thead>
+<tr><th align="left">Stage</th><th align="left">Content</th><th align="left">Status</th></tr>
+</thead>
+<tbody>
+<tr><td align="left">P0 Environment and baseline</td><td align="left">Tongsuo build; baseline framework (six scenarios: no QAT / AVX-512 / QAT / FPGA and combinations); pure software baseline</td><td align="left">Pure software and AVX-512 baselines done; QAT scenario to be confirmed</td></tr>
+<tr><td align="left">P1 Software provider</td><td align="left">Provider skeleton in <code>code/pqc/</code> + software device model, starting with ML-KEM-768</td><td align="left"><b>Done</b>: yuanpqc (ML-KEM-512/768/1024) + device model; NIST ACVP vectors, hybrid-group TLS handshakes, and automatic fallback when the device is unavailable all verified</td></tr>
+<tr><td align="left">P2 RTL simulation</td><td align="left">ML-KEM / ML-DSA engines simulated with NIST ACVP vectors</td><td align="left"><b>Done</b>: ML-KEM-512/768/1024, SM4 (ECB/CBC/CTR/GCM) and SM3 engine RTL and simulation (NIST ACVP vectors); ML-DSA engine follows in a later release</td></tr>
+<tr><td align="left">P3 Board bring-up</td><td align="left">BAR2 <code>0x100000</code> register window, driver character device, provider on real hardware</td><td align="left"><b>Done</b>: 16 parallel lanes; ML-KEM / SM4 / SM3 verified on board; provider device backend and automatic fallback verified</td></tr>
+<tr><td align="left">P4 Performance</td><td align="left">Dedicated QDMA queues, async, batching; compared with software and QAT</td><td align="left">In progress: ring DMA integrated into the data path (not yet measured on board); baseline test framework in place</td></tr>
+<tr><td align="left">P5 Extensions</td><td align="left">Other parameter sets, SLH-DSA, DPDK cryptodev, Linux crypto API</td><td align="left">Not started (SM4-CCM / XTS and ML-DSA hardware integration under development)</td></tr>
+</tbody>
+</table>
 
 One thing from P1 is worth calling out: the provider skeleton and the software device model exist before the RTL does, so the algorithms, interface and fallback logic can all be verified without hardware. By the time P3 brings the card up, the software side is already working.
 
