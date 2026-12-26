@@ -173,28 +173,40 @@ NTLSv1.1 with dual certificates; client is 6 single-thread wrk processes (CPUs 1
 
 K9 at 8 cores is limited by the 6 client cores (server CPU only 44%); compare multi-core numbers by server µs/connection.
 
-### Firmware version baseline (latest run)
+### Firmware version baseline performance test report
 
 `deploy/yuansec_perf_test.sh -l standard --mode engine`, 30 s per point, cores pinned; results go to `deploy/results/<run_id>/` (`summary.md` + `results.csv` + `env.txt`).
 NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over the two 100G ports connected back-to-back by fibre (real CMAC traffic); PCIe% = 2 × unidirectional / 126.03 Gbit/s. HTTPS: nginx + Tongsuo, 1 MiB response, wrk keep-alive. Engine loopback: `/dev/yuanpqc` PIO synchronous ioctl, 1000 iterations.
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="90">Release</th><th align="left" width="90">Date</th><th align="left" width="507">Key change</th><th align="left" width="129">TCP A→B TX / RX Gbit/s (PCIe%)</th><th align="left" width="129">TCP B→A TX / RX Gbit/s (PCIe%)</th><th align="left" width="137">HTTPS PQC req/s (Gbit/s / PCIe%)</th><th align="left" width="133">HTTPS SM req/s (Gbit/s / PCIe%)</th><th align="left" width="99">Engine loopback 64B p50</th><th align="left" width="99">Engine loopback 8KB p50</th><th align="left" width="90">RSS 8 queues</th></tr>
+<tr><th align="left" width="300">Item</th><th align="left" width="1100">Value</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">R26.12.04-B0035</td><td align="left">2026-12-25</td><td align="left">Ring data path wired into the top level; WNS +0.015 / WHS +0.010; driver polling optimization</td><td align="left">52.27 / 50.45 (82.9 / 80.1)</td><td align="left">49.03 / 46.88 (77.8 / 74.4)</td><td align="left">6671 (55.96 / 88.8)</td><td align="left">1362 (11.43 / 18.1)</td><td align="left">21.06 µs</td><td align="left">1978.18 µs</td><td align="left">1.07×</td></tr>
+<tr><td align="left">Release</td><td align="left">R26.12.04-B0035</td></tr>
+<tr><td align="left">Date</td><td align="left">2026-12-25</td></tr>
+<tr><td align="left">Key change</td><td align="left">Ring data path wired into the top level; WNS +0.015 / WHS +0.010; driver polling optimization</td></tr>
+<tr><td align="left">TCP A→B TX / RX Gbit/s (PCIe%)</td><td align="left">52.27 / 50.45 (82.9 / 80.1)</td></tr>
+<tr><td align="left">TCP B→A TX / RX Gbit/s (PCIe%)</td><td align="left">49.03 / 46.88 (77.8 / 74.4)</td></tr>
+<tr><td align="left">HTTPS PQC req/s (Gbit/s / PCIe%)</td><td align="left">6671 (55.96 / 88.8)</td></tr>
+<tr><td align="left">HTTPS SM req/s (Gbit/s / PCIe%)</td><td align="left">1362 (11.43 / 18.1)</td></tr>
+<tr><td align="left">Engine loopback 64B p50</td><td align="left">21.06 µs</td></tr>
+<tr><td align="left">Engine loopback 8KB p50</td><td align="left">1978.18 µs</td></tr>
+<tr><td align="left">RSS 8 queues</td><td align="left">1.07×</td></tr>
 </tbody>
 </table>
 
-Engine PIO loopback per release (p50, p99 in parentheses):
+Engine PIO loopback (p50, p99 in parentheses):
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="200">Release</th><th align="left" width="267">64 B</th><th align="left" width="267">512 B</th><th align="left" width="300">4 KB</th><th align="left" width="367">8 KB</th></tr>
+<tr><th align="left" width="300">Packet size</th><th align="left" width="1100">Latency p50 (p99)</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">B0035</td><td align="left">21.06 µs (21.53)</td><td align="left">133.82 µs</td><td align="left">991.72 µs</td><td align="left">1,978.18 µs (1,986.14)</td></tr>
+<tr><td align="left">64 B</td><td align="left">21.06 µs (21.53)</td></tr>
+<tr><td align="left">512 B</td><td align="left">133.82 µs</td></tr>
+<tr><td align="left">4 KB</td><td align="left">991.72 µs</td></tr>
+<tr><td align="left">8 KB</td><td align="left">1,978.18 µs (1,986.14)</td></tr>
 </tbody>
 </table>
 

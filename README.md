@@ -173,28 +173,40 @@ QAT_SW 场景，K5 / K6（curveSM2MLKEM768）在 QAT_Engine 的 EC keymgmt 下�
 
 K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），多核档以服务端 µs/连接为准。
 
-### 固件版本基线（最近一次测试）
+### 固件版本基线性能测试报告
 
 `deploy/yuansec_perf_test.sh -l standard --mode engine`，每项 30 秒、全程绑核，结果落 `deploy/results/<run_id>/`（`summary.md` + `results.csv` + `env.txt`）。
 网口吞吐：`yuannic.ko` + iperf3 15 进程单向，两个 100G 口用光纤直连（CMAC 真实收发），PCIe% = 2 × 单向 / 126.03 Gbit/s；HTTPS：nginx + 铜锁，1 MiB 响应、wrk 长连接；引擎回环：`/dev/yuanpqc` PIO 同步 ioctl 1000 次。
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="90">版本</th><th align="left" width="90">日期</th><th align="left" width="428">关键变化</th><th align="left" width="160">TCP A→B 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="160">TCP B→A 发送 / 接收 Gbps（PCIe%）</th><th align="left" width="151">HTTPS PQC req/s（Gbps / PCIe%）</th><th align="left" width="156">HTTPS 国密 req/s（Gbps / PCIe%）</th><th align="left" width="90">引擎回环 64B p50</th><th align="left" width="90">引擎回环 8KB p50</th><th align="left" width="90">RSS 8 队列</th></tr>
+<tr><th align="left" width="300">项目</th><th align="left" width="1100">值</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">R26.12.04-B0035</td><td align="left">2026-12-25</td><td align="left">环数据面接入顶层；WNS +0.015 / WHS +0.010；驱动轮询优化</td><td align="left">52.27 / 50.45（82.9 / 80.1）</td><td align="left">49.03 / 46.88（77.8 / 74.4）</td><td align="left">6671（55.96 / 88.8）</td><td align="left">1362（11.43 / 18.1）</td><td align="left">21.06 µs</td><td align="left">1978.18 µs</td><td align="left">1.07×</td></tr>
+<tr><td align="left">版本</td><td align="left">R26.12.04-B0035</td></tr>
+<tr><td align="left">日期</td><td align="left">2026-12-25</td></tr>
+<tr><td align="left">关键变化</td><td align="left">环数据面接入顶层；WNS +0.015 / WHS +0.010；驱动轮询优化</td></tr>
+<tr><td align="left">TCP A→B 发送 / 接收 Gbps（PCIe%）</td><td align="left">52.27 / 50.45（82.9 / 80.1）</td></tr>
+<tr><td align="left">TCP B→A 发送 / 接收 Gbps（PCIe%）</td><td align="left">49.03 / 46.88（77.8 / 74.4）</td></tr>
+<tr><td align="left">HTTPS PQC req/s（Gbps / PCIe%）</td><td align="left">6671（55.96 / 88.8）</td></tr>
+<tr><td align="left">HTTPS 国密 req/s（Gbps / PCIe%）</td><td align="left">1362（11.43 / 18.1）</td></tr>
+<tr><td align="left">引擎回环 64B p50</td><td align="left">21.06 µs</td></tr>
+<tr><td align="left">引擎回环 8KB p50</td><td align="left">1978.18 µs</td></tr>
+<tr><td align="left">RSS 8 队列</td><td align="left">1.07×</td></tr>
 </tbody>
 </table>
 
-各版本引擎 PIO 回环（p50，括号内为 p99）：
+引擎 PIO 回环（p50，括号内为 p99）：
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="191">版本</th><th align="left" width="270">64 B</th><th align="left" width="270">512 B</th><th align="left" width="302">4 KB</th><th align="left" width="366">8 KB</th></tr>
+<tr><th align="left" width="300">包长</th><th align="left" width="1100">时延 p50（p99）</th></tr>
 </thead>
 <tbody>
-<tr><td align="left">B0035</td><td align="left">21.06 µs（21.53）</td><td align="left">133.82 µs</td><td align="left">991.72 µs</td><td align="left">1,978.18 µs（1,986.14）</td></tr>
+<tr><td align="left">64 B</td><td align="left">21.06 µs（21.53）</td></tr>
+<tr><td align="left">512 B</td><td align="left">133.82 µs</td></tr>
+<tr><td align="left">4 KB</td><td align="left">991.72 µs</td></tr>
+<tr><td align="left">8 KB</td><td align="left">1,978.18 µs（1,986.14）</td></tr>
 </tbody>
 </table>
 
