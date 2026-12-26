@@ -180,7 +180,7 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="300">项目</th><th align="left" width="1100">值</th></tr>
+<tr><th align="left" width="700">项目</th><th align="left" width="700">值</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">版本</td><td align="left">R26.12.04-B0035</td></tr>
@@ -200,7 +200,7 @@ K9 的 8 核新建数受客户端 6 核限制（服务端 CPU 只有 44%），�
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="300">包长</th><th align="left" width="1100">时延 p50（p99）</th></tr>
+<tr><th align="left" width="700">包长</th><th align="left" width="700">时延 p50（p99）</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">64 B</td><td align="left">21.06 µs（21.53）</td></tr>

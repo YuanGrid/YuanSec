@@ -180,7 +180,7 @@ NIC throughput: `yuannic.ko` + iperf3 with 15 processes, unidirectional, over th
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="300">Item</th><th align="left" width="1100">Value</th></tr>
+<tr><th align="left" width="700">Item</th><th align="left" width="700">Value</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">Release</td><td align="left">R26.12.04-B0035</td></tr>
@@ -200,7 +200,7 @@ Engine PIO loopback (p50, p99 in parentheses):
 
 <table width="100%">
 <thead>
-<tr><th align="left" width="300">Packet size</th><th align="left" width="1100">Latency p50 (p99)</th></tr>
+<tr><th align="left" width="700">Packet size</th><th align="left" width="700">Latency p50 (p99)</th></tr>
 </thead>
 <tbody>
 <tr><td align="left">64 B</td><td align="left">21.06 µs (21.53)</td></tr>
