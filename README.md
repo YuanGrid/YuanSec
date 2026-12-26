@@ -182,23 +182,19 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
-<td width="62%" valign="top" style="border:0;padding:0">
-
-| 项 | 内容 |
-|---|---|
-| 型号 | YuanNIC-NM100-A（`YN2X100GVU3PA`） |
-| FPGA | AMD Virtex UltraScale+ VU3P（`xcvu3p-ffvc1517-2-i`），Vivado 2026.2 |
-| 网口 | 2 × 100G QSFP28（CMAC，RS-FEC） |
-| 主机接口 | PCIe Gen3 x16，QDMA（2 个 PF、512 个队列），主机侧约 126 Gbit/s |
-| 基础设计 | AMD OpenNIC shell |
-| 现有功能 | 网卡；flash 在线升级（base / active 双镜像，出错回退）；PQC / 国密卸载引擎（16 lane 并行，ML-KEM-512/768/1024、SM4 ECB/CBC/CTR/GCM、SM3、环 DMA）；Linux 内核驱动、DPDK PMD、OpenSSL provider（yuanpqc） |
-
-</td>
-<td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A（全高挡片）" width="200"><br>
+<td width="25%" valign="top" align="center" style="border:0;padding:0">
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A（全高挡片）" width="100%" style="max-width:200px;height:auto"><br>
   <sub>全高挡片</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A（半高挡片）" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A（半高挡片）" width="100%" style="max-width:200px;height:auto"><br>
   <sub>半高挡片</sub>
+</td>
+<td width="75%" valign="top" style="border:0;padding:0">
+  <b>型号</b>：YuanNIC-NM100-A（<code>YN2X100GVU3PA</code>）<br>
+  <b>FPGA</b>：AMD Virtex UltraScale+ VU3P（<code>xcvu3p-ffvc1517-2-i</code>），Vivado 2026.2<br>
+  <b>网口</b>：2 × 100G QSFP28（CMAC，RS-FEC）<br>
+  <b>主机接口</b>：PCIe Gen3 x16，QDMA（2 个 PF、512 个队列），主机侧约 126 Gbit/s<br>
+  <b>基础设计</b>：AMD OpenNIC shell<br>
+  <b>现有功能</b>：网卡；flash 在线升级（base / active 双镜像，出错回退）；PQC / 国密卸载引擎（16 lane 并行，ML-KEM-512/768/1024、SM4 ECB/CBC/CTR/GCM、SM3、环 DMA）；Linux 内核驱动、DPDK PMD、OpenSSL provider（yuanpqc）
 </td>
 </tr>
 </table>
@@ -206,23 +202,19 @@ B0023 的 64 B / 512 B / 4 KB / 8 KB 吞吐分别为 33,133 / 7,253 / 1,002 / 50
 板卡本体为半高半长，挡片按机箱槽位选配：上表同一块卡的两种形态，全高与半高只换挡片，板卡本体与端口相同。
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
-<td width="62%" valign="top" style="border:0;padding:0">
-
-| 项 | 内容 |
-|---|---|
-| 型号 | YuanNIC-NM40-B（`YN4X010GVU3PB`） |
-| FPGA | AMD Virtex UltraScale+ VU3P（`xcvu3p-ffvc1517-2-i`），Vivado 2026.2 |
-| 网口 | 4 × 10G SFP+（4 口 10G MAC） |
-| 主机接口 | PCIe Gen3 x16，QDMA（4 个 PF，每 PF 对应一个 SFP+ 口） |
-| 基础设计 | AMD OpenNIC shell |
-| 现有功能 | 网卡；flash 在线升级（base / active 双镜像，出错回退） |
-
-</td>
-<td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B（全高挡片）" width="200"><br>
+<td width="25%" valign="top" align="center" style="border:0;padding:0">
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B（全高挡片）" width="100%" style="max-width:200px;height:auto"><br>
   <sub>全高挡片</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B（半高挡片）" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B（半高挡片）" width="100%" style="max-width:200px;height:auto"><br>
   <sub>半高挡片</sub>
+</td>
+<td width="75%" valign="top" style="border:0;padding:0">
+  <b>型号</b>：YuanNIC-NM40-B（<code>YN4X010GVU3PB</code>）<br>
+  <b>FPGA</b>：AMD Virtex UltraScale+ VU3P（<code>xcvu3p-ffvc1517-2-i</code>），Vivado 2026.2<br>
+  <b>网口</b>：4 × 10G SFP+（4 口 10G MAC）<br>
+  <b>主机接口</b>：PCIe Gen3 x16，QDMA（4 个 PF，每 PF 对应一个 SFP+ 口）<br>
+  <b>基础设计</b>：AMD OpenNIC shell<br>
+  <b>现有功能</b>：网卡；flash 在线升级（base / active 双镜像，出错回退）
 </td>
 </tr>
 </table>

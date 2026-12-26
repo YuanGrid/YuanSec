@@ -187,23 +187,19 @@ B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. 
 
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
-<td width="62%" valign="top" style="border:0;padding:0">
-
-| Item | Details |
-|---|---|
-| Model | YuanNIC-NM100-A (`YN2X100GVU3PA`) |
-| FPGA | AMD Virtex UltraScale+ VU3P (`xcvu3p-ffvc1517-2-i`), Vivado 2026.2 |
-| Network | 2 × 100G QSFP28 (CMAC, RS-FEC) |
-| Host interface | PCIe Gen3 x16, QDMA (2 PFs, 512 queues), about 126 Gbit/s to the host |
-| Base design | AMD OpenNIC shell |
-| Existing features | NIC; in-field flash update (base / active dual images with fallback); PQC / SM offload engine (16 lanes, ML-KEM-512/768/1024, SM4 ECB/CBC/CTR/GCM, SM3, ring DMA); Linux kernel driver, DPDK PMD, OpenSSL provider (yuanpqc) |
-
-</td>
-<td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="200"><br>
+<td width="25%" valign="top" align="center" style="border:0;padding:0">
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-full.png" alt="YuanNIC-NM100-A (full-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
   <sub>full-height bracket</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@ed81694d/docs/image/YuanSec-100G-dual-port-half.png" alt="YuanNIC-NM100-A (half-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
   <sub>half-height bracket</sub>
+</td>
+<td width="75%" valign="top" style="border:0;padding:0">
+  <b>Model</b>: YuanNIC-NM100-A (<code>YN2X100GVU3PA</code>)<br>
+  <b>FPGA</b>: AMD Virtex UltraScale+ VU3P (<code>xcvu3p-ffvc1517-2-i</code>), Vivado 2026.2<br>
+  <b>Network</b>: 2 × 100G QSFP28 (CMAC, RS-FEC)<br>
+  <b>Host interface</b>: PCIe Gen3 x16, QDMA (2 PFs, 512 queues), about 126 Gbit/s to the host<br>
+  <b>Base design</b>: AMD OpenNIC shell<br>
+  <b>Existing features</b>: NIC; in-field flash update (base / active dual images with fallback); PQC / SM offload engine (16 lanes, ML-KEM-512/768/1024, SM4 ECB/CBC/CTR/GCM, SM3, ring DMA); Linux kernel driver, DPDK PMD, OpenSSL provider (yuanpqc)
 </td>
 </tr>
 </table>
@@ -211,23 +207,19 @@ B0023 reaches 33,133 / 7,253 / 1,002 / 507 req/s at 64 B / 512 B / 4 KB / 8 KB. 
 The card is half-height, half-length; the bracket is chosen to suit the chassis slot. The table above shows the same card in both forms — full-height and half-height differ only in the bracket, the card and its ports are identical.
 <table width="100%" style="width:100%;border:0;border-collapse:collapse">
 <tr>
-<td width="62%" valign="top" style="border:0;padding:0">
-
-| Item | Details |
-|---|---|
-| Model | YuanNIC-NM40-B (`YN4X010GVU3PB`) |
-| FPGA | AMD Virtex UltraScale+ VU3P (`xcvu3p-ffvc1517-2-i`), Vivado 2026.2 |
-| Network | 4 × 10G SFP+ (four 10G MAC ports) |
-| Host interface | PCIe Gen3 x16, QDMA (4 PFs, one per SFP+ port) |
-| Base design | AMD OpenNIC shell |
-| Existing features | NIC; in-field flash update (base / active dual images with fallback) |
-
-</td>
-<td width="38%" valign="middle" align="center" style="border:0;padding:0">
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B (full-height bracket)" width="200"><br>
+<td width="25%" valign="top" align="center" style="border:0;padding:0">
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-full.webp" alt="YuanNIC-NM40-B (full-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
   <sub>full-height bracket</sub><br><br>
-  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B (half-height bracket)" width="200"><br>
+  <img src="https://cdn.jsdelivr.net/gh/YuanGrid/YuanSec@08476d96/docs/image/YuanSec-4X10G-half.webp" alt="YuanNIC-NM40-B (half-height bracket)" width="100%" style="max-width:200px;height:auto"><br>
   <sub>half-height bracket</sub>
+</td>
+<td width="75%" valign="top" style="border:0;padding:0">
+  <b>Model</b>: YuanNIC-NM40-B (<code>YN4X010GVU3PB</code>)<br>
+  <b>FPGA</b>: AMD Virtex UltraScale+ VU3P (<code>xcvu3p-ffvc1517-2-i</code>), Vivado 2026.2<br>
+  <b>Network</b>: 4 × 10G SFP+ (four 10G MAC ports)<br>
+  <b>Host interface</b>: PCIe Gen3 x16, QDMA (4 PFs, one per SFP+ port)<br>
+  <b>Base design</b>: AMD OpenNIC shell<br>
+  <b>Existing features</b>: NIC; in-field flash update (base / active dual images with fallback)
 </td>
 </tr>
 </table>
